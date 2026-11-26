@@ -1,0 +1,19 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+pubspec.lock
+*.iml
+.idea/
+.vscode/
+
+# Never commit patient data, recordings or model files
+*.wav
+*.m4a
+*.mp3
+*.gguf
+*.onnx
+*.bin
+/data/
+/models/
+*.journal.jsonl
