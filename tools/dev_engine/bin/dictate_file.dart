@@ -3,6 +3,9 @@
 //
 // Usage:
 //   dart run bin/dictate_file.dart <file.wav> <parakeet_model_dir> [whisper_model] [--fast] [--prompt=...]
+//       [--medical=words.txt --english=words.txt]
+//
+// The two word lists (one word per line) switch on the word-by-word merge. They are not kept in the repository.
 import 'dart:io';
 
 import 'package:dev_engine/process_engine.dart';
@@ -17,6 +20,13 @@ Future<void> main(List<String> argv) async {
   final promptArg = argv.where((a) => a.startsWith('--prompt=')).firstOrNull;
   final prompt = promptArg?.substring('--prompt='.length);
   final realTime = !argv.contains('--fast');
+  List<String> words(String flag) {
+    final a = argv.where((x) => x.startsWith('--$flag=')).firstOrNull;
+    return a == null ? const [] : File(a.substring(flag.length + 3)).readAsLinesSync().map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+  }
+
+  final medical = words('medical'), english = words('english');
+  final lexicon = medical.isEmpty && english.isEmpty ? null : SetLexicon(medical: medical, ordinary: english);
   final python = Platform.environment['PYTHON'] ?? 'python3';
   final server = File.fromUri(Platform.script.resolve('../engine_server.py')).path;
 
@@ -26,8 +36,8 @@ Future<void> main(List<String> argv) async {
 
   final clock = Stopwatch()..start();
   String t() => (clock.elapsedMilliseconds / 1000).toStringAsFixed(1).padLeft(6);
-  final controller = TwoPassController(live: live, recheck: recheck, prompt: prompt);
-  var sentences = 0, flagged = 0, drafts = 0;
+  final controller = TwoPassController(live: live, recheck: recheck, prompt: prompt, lexicon: lexicon);
+  var sentences = 0, flagged = 0, drafts = 0, needReview = 0, critical = 0;
   final heardAt = <int, int>{};
   final recheckWait = <double>[];
 
@@ -43,10 +53,19 @@ Future<void> main(List<String> argv) async {
       case SentenceRechecked():
         recheckWait.add((clock.elapsedMilliseconds - heardAt[u.sentence]!) / 1000);
         if (u.enginesDisagree) flagged++;
+        if (u.needsReview) needReview++;
+        if (u.merged?.hasCritical ?? false) critical++;
         stdout.writeln('${t()}s  CHECK  #${u.sentence}  ${u.rechecked}');
-        if (u.enginesDisagree) stdout.writeln('          differs: ${u.differences.join('; ')}');
+        if (u.merged case final m?) {
+          stdout.writeln('          MERGED: ${formatDictation(m.text).text}');
+          for (final d in m.decisions) {
+            stdout.writeln('            $d');
+          }
+        } else {
+          if (u.enginesDisagree) stdout.writeln('          differs: ${u.differences.join('; ')}');
+          stdout.writeln('          formatted: ${formatDictation(u.rechecked).text}');
+        }
         if (u.criticalWords.isNotEmpty) stdout.writeln('          critical words: ${u.criticalWords.join(', ')}');
-        stdout.writeln('          formatted: ${formatDictation(u.rechecked).text}');
       case EngineFailed():
         stdout.writeln('${t()}s  FAILED #${u.sentence}  ${u.stage}: ${u.error}');
     }
@@ -54,7 +73,7 @@ Future<void> main(List<String> argv) async {
 
   double mean(List<double> x) => x.isEmpty ? 0 : x.reduce((a, b) => a + b) / x.length;
   double worst(List<double> x) => x.isEmpty ? 0 : x.reduce((a, b) => a > b ? a : b);
-  stdout.writeln('\nSentences: $sentences   flagged because the engines disagree: $flagged   draft updates: $drafts');
+  stdout.writeln('\nSentences: $sentences   engines differ at all: $flagged   need review after merge: $needReview   with a critical difference: $critical   draft updates: $drafts');
   stdout.writeln('Fast engine: ${live.computeSeconds.length} calls, mean ${mean(live.computeSeconds).toStringAsFixed(2)} s, worst ${worst(live.computeSeconds).toStringAsFixed(2)} s');
   stdout.writeln('Re-check engine: ${recheck.computeSeconds.length} calls, mean ${mean(recheck.computeSeconds).toStringAsFixed(2)} s, worst ${worst(recheck.computeSeconds).toStringAsFixed(2)} s');
   stdout.writeln('Wait from pause to re-checked text: mean ${mean(recheckWait).toStringAsFixed(1)} s, worst ${worst(recheckWait).toStringAsFixed(1)} s');

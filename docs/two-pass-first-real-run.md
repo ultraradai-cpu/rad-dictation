@@ -43,3 +43,26 @@ large-v3-turbo int8. Both on the same 4 CPU cores, no GPU. One clip, one run; tr
 3. Join fragments: re-check on a longer window (the whole sentence across short pauses), and raise or adapt the pause length.
 4. Run the re-check on a GPU where there is one; measure on the founder's PC before deciding the CPU-only design.
 5. Add a better voice detector so noise does not open a sentence.
+
+## After adding the word-by-word merge (same clip, same day)
+
+The controller now merges the two engines' text instead of replacing one with the other, and grades each difference.
+Word lists for this run: RadLex words as the medical list and a general English frequency list. Neither is in the
+repository.
+
+| | Before | With the merge |
+|---|---|---|
+| Sentences flagged | 14 of 15 (any difference) | 6 of 15 |
+| Of those, with a critical difference (side, number, unit, negation, look-alike) | not separated | 1: one engine heard "C6" and the other did not |
+
+A first merged run showed 2 critical flags; one was a formatting artefact ("C5C6" against "C5, C6"), fixed before the figures above.
+
+What the merge got right: it kept the fast engine's "lytic sclerotic" over the re-check's "light exclerotic", took
+the re-check's "lordotic" and "osseous central canal stenosis", and dropped the hesitation sounds.
+
+What it got wrong, silently: where the fast engine wrote real but wrong words and the re-check wrote a non-word,
+the real words won with no flag. "Ligamentum flavor and" beat "flavan"; the truth was "flavum". A wrong phrase made
+of ordinary words is the merge's blind spot. It needs either a radiology phrase list ("ligamentum flavum") or a
+flag whenever the two engines differ next to a medical term.
+
+Still open from the first run: speed on a shared CPU, sentence splitting, noise and side remarks read as speech.

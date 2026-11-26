@@ -1,0 +1,160 @@
+/// Merges what two speech engines heard into one sentence, word by word, and
+/// decides which differences the radiologist must look at.
+///
+/// Neither engine is simply trusted. Where they agree, the words stand. Where
+/// they differ:
+/// - a difference that touches a side, a number, a unit, a negation or a
+///   look-alike word is never settled silently: it is marked [Importance.critical];
+/// - if one engine wrote a real word and the other a non-word, the real word
+///   wins and nothing is flagged;
+/// - if both wrote real words and a medical term is involved, it is marked
+///   [Importance.review];
+/// - ordinary small-word differences ("is" / "are") are not flagged.
+///
+/// Hesitation sounds ("uh", "um") are left out of the merged text and counted.
+library;
+
+import 'lexicon.dart';
+import 'text_compare.dart';
+
+enum Importance { none, review, critical }
+
+enum Chosen { heard, rechecked }
+
+/// One place where the engines differed, and what was done about it.
+class MergeDecision {
+  const MergeDecision({required this.heard, required this.rechecked, required this.chosen, required this.importance, required this.reason});
+
+  /// The fast engine's words here (may be empty).
+  final String heard;
+
+  /// The re-check engine's words here (may be empty).
+  final String rechecked;
+
+  /// Whose words went into the merged text.
+  final Chosen chosen;
+  final Importance importance;
+
+  /// Why, in plain words. Shown to the user next to the flag.
+  final String reason;
+
+  @override
+  String toString() => '[${importance.name}] "$heard" | "$rechecked" -> ${chosen.name} ($reason)';
+}
+
+class MergedSentence {
+  const MergedSentence({required this.text, required this.decisions, required this.fillersRemoved});
+
+  final String text;
+
+  /// Every place the engines differed, in order.
+  final List<MergeDecision> decisions;
+
+  /// How many hesitation sounds were left out.
+  final int fillersRemoved;
+
+  /// The decisions the radiologist must look at.
+  List<MergeDecision> get flags => [for (final d in decisions) if (d.importance != Importance.none) d];
+  bool get needsReview => flags.isNotEmpty;
+  bool get hasCritical => decisions.any((d) => d.importance == Importance.critical);
+}
+
+const _fillers = {'uh', 'um', 'er', 'erm', 'eh', 'ah', 'hmm'};
+const _negations = {'no', 'not', 'without', 'nor', 'absent', 'negative', 'non', 'never'};
+const _units = {'mm', 'cm', 'ml', 'cc', 'millimeter', 'millimeters', 'millimetre', 'millimetres', 'centimeter', 'centimeters', 'centimetre', 'centimetres'};
+final _criticalWords = {for (final (a, b) in criticalPairs) ...[a, b]};
+
+String _key(String token) => token.toLowerCase().replaceAll(RegExp(r"^[^a-z0-9]+|[^a-z0-9]+$"), '');
+
+bool _isCritical(String key) =>
+    _criticalWords.contains(key) || _negations.contains(key) || _units.contains(key) || RegExp(r'\d').hasMatch(key);
+
+/// Merges [heard] (fast engine) with [rechecked] (stronger engine).
+MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon) {
+  var fillers = 0;
+  List<String> tokens(String text) {
+    final out = <String>[];
+    // "C5C6" and "C5, C6" are the same thing said; split run-together levels before comparing.
+    final spaced = text.replaceAllMapped(RegExp(r'(\d)(?=[A-Za-z]\d)'), (m) => '${m[1]} ');
+    for (final t in spaced.split(RegExp(r'\s+'))) {
+      final k = _key(t);
+      if (k.isEmpty) continue;
+      if (_fillers.contains(k)) {
+        fillers++;
+        continue;
+      }
+      out.add(t);
+    }
+    return out;
+  }
+
+  final a = tokens(heard), b = tokens(rechecked);
+  fillers = (fillers + 1) ~/ 2; // counted once per engine; report roughly one per sound
+  final ka = [for (final t in a) _key(t)], kb = [for (final t in b) _key(t)];
+
+  final lcs = List.generate(a.length + 1, (_) => List.filled(b.length + 1, 0));
+  for (var i = a.length - 1; i >= 0; i--) {
+    for (var j = b.length - 1; j >= 0; j--) {
+      lcs[i][j] = ka[i] == kb[j] ? lcs[i + 1][j + 1] + 1 : (lcs[i + 1][j] >= lcs[i][j + 1] ? lcs[i + 1][j] : lcs[i][j + 1]);
+    }
+  }
+
+  final out = <String>[];
+  final decisions = <MergeDecision>[];
+  final ra = <int>[], rb = <int>[];
+
+  void settle() {
+    if (ra.isEmpty && rb.isEmpty) return;
+    final wa = [for (final i in ra) ka[i]], wb = [for (final j in rb) kb[j]];
+    final ta = [for (final i in ra) a[i]].join(' '), tb = [for (final j in rb) b[j]].join(' ');
+    bool allKnown(List<String> w) => w.isNotEmpty && w.every(lexicon.knows);
+    final Chosen chosen;
+    final Importance importance;
+    final String reason;
+    if ([...wa, ...wb].any(_isCritical)) {
+      chosen = Chosen.rechecked;
+      importance = Importance.critical;
+      reason = 'the engines differ on a side, number, unit, negation or look-alike word';
+    } else if (allKnown(wb) && !allKnown(wa)) {
+      chosen = Chosen.rechecked;
+      importance = Importance.none;
+      reason = 'the fast engine wrote a non-word';
+    } else if (allKnown(wa) && !allKnown(wb)) {
+      chosen = Chosen.heard;
+      importance = Importance.none;
+      reason = 're-check engine wrote a non-word';
+    } else if (!allKnown(wa) && !allKnown(wb)) {
+      chosen = Chosen.rechecked;
+      importance = Importance.review;
+      reason = 'neither engine produced a known word';
+    } else if ([...wa, ...wb].any(lexicon.isMedical)) {
+      chosen = Chosen.rechecked;
+      importance = Importance.review;
+      reason = 'the engines wrote different medical terms';
+    } else {
+      chosen = Chosen.rechecked;
+      importance = Importance.none;
+      reason = 'ordinary wording difference';
+    }
+    out.addAll(chosen == Chosen.heard ? [for (final i in ra) a[i]] : [for (final j in rb) b[j]]);
+    decisions.add(MergeDecision(heard: ta, rechecked: tb, chosen: chosen, importance: importance, reason: reason));
+    ra.clear();
+    rb.clear();
+  }
+
+  var i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && ka[i] == kb[j]) {
+      settle();
+      out.add(b[j]); // the re-check engine usually has the better casing and punctuation
+      i++;
+      j++;
+    } else if (j < b.length && (i == a.length || lcs[i][j + 1] >= lcs[i + 1][j])) {
+      rb.add(j++);
+    } else {
+      ra.add(i++);
+    }
+  }
+  settle();
+  return MergedSentence(text: out.join(' '), decisions: decisions, fillersRemoved: fillers);
+}

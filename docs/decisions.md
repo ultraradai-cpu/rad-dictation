@@ -9,3 +9,7 @@ Decisions that shape the code. Add a dated line when one changes.
 - **Storage is plain files for now.** Encryption at rest is required before any real patient data is stored and is not implemented yet.
 - **The formatter is rules only.** No language model. Each rule has tests.
 - **Self-corrections ("sorry, sorry") are marked, not deleted.** Automatic deletion could remove a real finding.
+- **Two engines are merged, not ranked.** Where they differ, a real word beats a non-word; a difference touching a side, number, unit, negation or look-alike word is never settled silently; different medical terms are flagged for review. (26 Nov 2026)
+- **The core holds no word list.** The app supplies a medical list and an ordinary-English list through the `Lexicon` interface. RadLex is the planned medical base (its licence allows commercial use and its licence text must ship). (26 Nov 2026)
+- **Release 1 covers all modalities**, not ultrasound only. Founder's decision, 26 Nov 2026.
+- **Training the small report-checking model is deferred.** The dictation app comes first. Founder's decision, 26 Nov 2026.
