@@ -9,6 +9,7 @@ Status: early. This repository holds the shared core and a development tool for 
 | Path | What it is |
 |---|---|
 | `packages/rad_core` | Pure Dart core shared by every platform: the dictation formatter, the report model with its edit history, the report store with autosave and crash recovery, the speech engine interface, the pause detector and the two-pass dictation controller. No AI model and no UI inside; it is tested without a microphone. |
+| `packages/rad_engine_sherpa` | Placeholder for the product's on-device speech engines. Needs Flutter; not implemented yet. |
 | `tools/dev_engine` | Development only, not part of the product. Lets the core drive real speech models through Python so the dictation controller can be run on recorded audio. |
 | `docs/` | Design decisions and test notes. |
 
