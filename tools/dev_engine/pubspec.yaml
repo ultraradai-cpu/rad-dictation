@@ -1,0 +1,14 @@
+name: dev_engine
+description: Development-only bridge that lets rad_core drive real speech models through Python, for testing with recorded audio. Not part of the product.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  rad_core:
+    path: ../../packages/rad_core
+
+dev_dependencies:
+  lints: ^5.0.0
