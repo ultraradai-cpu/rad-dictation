@@ -3,13 +3,43 @@
 //
 // Usage:
 //   dart run bin/dictate_file.dart <file.wav> <parakeet_model_dir> [whisper_model] [--fast] [--prompt=...]
-//       [--medical=words.txt --english=words.txt --phrases=phrases.txt]
+//       [--medical=words.txt --english=words.txt --phrases=phrases.txt] [--recheck=end]
+//
+// --recheck=end holds every re-check until the recording has finished, as a sign-off pass would.
 //
 // The two word lists (one word per line) switch on the word-by-word merge. They are not kept in the repository.
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dev_engine/process_engine.dart';
 import 'package:rad_core/rad_core.dart';
+
+/// Holds every request until [gate] opens, then passes it to [inner].
+class DeferredEngine implements SpeechEngine {
+  DeferredEngine(this.inner, this.gate);
+  final SpeechEngine inner;
+  final Future<void> gate;
+  @override
+  String get name => '${inner.name} (deferred)';
+  @override
+  Future<String> transcribe(Float32List samples, {String? prompt}) async {
+    await gate;
+    return inner.transcribe(samples, prompt: prompt);
+  }
+}
+
+/// Opens a gate when the wrapped source has delivered all its audio.
+class NotifyingSource implements AudioSource {
+  NotifyingSource(this.inner);
+  final AudioSource inner;
+  final Completer<void> finished = Completer<void>();
+  @override
+  Stream<Float32List> chunks() async* {
+    yield* inner.chunks();
+    finished.complete();
+  }
+}
 
 Future<void> main(List<String> argv) async {
   final args = argv.where((a) => !a.startsWith('--')).toList();
@@ -36,12 +66,16 @@ Future<void> main(List<String> argv) async {
 
   final clock = Stopwatch()..start();
   String t() => (clock.elapsedMilliseconds / 1000).toStringAsFixed(1).padLeft(6);
-  final controller = TwoPassController(live: live, recheck: recheck, prompt: prompt, lexicon: lexicon);
+  final source = NotifyingSource(WavFileSource(File(args[0]), realTime: realTime));
+  final atEnd = argv.contains('--recheck=end');
+  final controller = TwoPassController(live: live, recheck: atEnd ? DeferredEngine(recheck, source.finished.future) : recheck, prompt: prompt, lexicon: lexicon);
+  int? audioEndedAt;
+  unawaited(source.finished.future.then((_) => audioEndedAt = clock.elapsedMilliseconds));
   var sentences = 0, flagged = 0, drafts = 0, needReview = 0, critical = 0;
   final heardAt = <int, int>{};
   final recheckWait = <double>[];
 
-  await for (final u in controller.run(WavFileSource(File(args[0]), realTime: realTime))) {
+  await for (final u in controller.run(source)) {
     switch (u) {
       case LiveText():
         drafts++;
@@ -77,6 +111,7 @@ Future<void> main(List<String> argv) async {
   stdout.writeln('Fast engine: ${live.computeSeconds.length} calls, mean ${mean(live.computeSeconds).toStringAsFixed(2)} s, worst ${worst(live.computeSeconds).toStringAsFixed(2)} s');
   stdout.writeln('Re-check engine: ${recheck.computeSeconds.length} calls, mean ${mean(recheck.computeSeconds).toStringAsFixed(2)} s, worst ${worst(recheck.computeSeconds).toStringAsFixed(2)} s');
   stdout.writeln('Wait from pause to re-checked text: mean ${mean(recheckWait).toStringAsFixed(1)} s, worst ${worst(recheckWait).toStringAsFixed(1)} s');
+  if (audioEndedAt != null) stdout.writeln('After the recording ended, everything was re-checked ${((clock.elapsedMilliseconds - audioEndedAt!) / 1000).toStringAsFixed(1)} s later');
   await live.close();
   await recheck.close();
   exit(0);
