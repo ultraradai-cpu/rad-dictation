@@ -68,7 +68,23 @@ const _negations = {'no', 'not', 'without', 'nor', 'absent', 'negative', 'non', 
 const _units = {'mm', 'cm', 'ml', 'cc', 'millimeter', 'millimeters', 'millimetre', 'millimetres', 'centimeter', 'centimeters', 'centimetre', 'centimetres'};
 final _criticalWords = {for (final (a, b) in criticalPairs) ...[a, b]};
 
-String _key(String token) => token.toLowerCase().replaceAll(RegExp(r"^[^a-z0-9]+|[^a-z0-9]+$"), '');
+const _numberWords = {
+  'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4', 'five': '5', 'six': '6', 'seven': '7',
+  'eight': '8', 'nine': '9', 'ten': '10', 'eleven': '11', 'twelve': '12', 'thirteen': '13', 'fourteen': '14',
+  'fifteen': '15', 'sixteen': '16', 'seventeen': '17', 'eighteen': '18', 'nineteen': '19', 'twenty': '20',
+};
+const _unitForms = {
+  'centimeter': 'cm', 'centimeters': 'cm', 'centimetre': 'cm', 'centimetres': 'cm',
+  'millimeter': 'mm', 'millimeters': 'mm', 'millimetre': 'mm', 'millimetres': 'mm',
+};
+
+/// The form of a word used for comparing the two engines. Two ways of writing
+/// the same thing said ("eight" and "8", "centimeters" and "cm") get one key,
+/// so they are not reported as a difference.
+String _key(String token) {
+  final k = token.toLowerCase().replaceAll(RegExp(r"^[^a-z0-9]+|[^a-z0-9]+$"), '');
+  return _numberWords[k] ?? _unitForms[k] ?? k;
+}
 
 bool _isCritical(String key) =>
     _criticalWords.contains(key) || _negations.contains(key) || _units.contains(key) || RegExp(r'\d').hasMatch(key);
@@ -79,7 +95,11 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
   List<String> tokens(String text) {
     final out = <String>[];
     // "C5C6" and "C5, C6" are the same thing said; split run-together levels before comparing.
-    final spaced = text.replaceAllMapped(RegExp(r'(\d)(?=[A-Za-z]\d)'), (m) => '${m[1]} ');
+    // So are "C4-C5" and "C4, C5", and "x8" and "x 8".
+    final spaced = text
+        .replaceAllMapped(RegExp(r'(\d)(?=[A-Za-z]\d)'), (m) => '${m[1]} ')
+        .replaceAllMapped(RegExp(r'\b([A-Za-z]\d{1,2})-(?=[A-Za-z]\d)'), (m) => '${m[1]} ')
+        .replaceAllMapped(RegExp(r'\b[xX](?=\d)'), (m) => 'x ');
     for (final t in spaced.split(RegExp(r'\s+'))) {
       final k = _key(t);
       if (k.isEmpty) continue;

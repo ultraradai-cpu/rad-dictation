@@ -103,3 +103,17 @@ What this does and does not show:
   `medasr-licence-notes.md`. A lawyer has not confirmed this.
 
 How to repeat: `dart run bin/dictate_file.dart <clip.wav> <parakeet_dir> medasr:<medasr_dir> --medical=... --english=... --phrases=...`
+
+### After the merge fix for equal spellings (same day)
+
+The merge now treats "8" and "eight", "centimeters" and "cm", "C4-C5" and "C4, C5", and "x8" and "x 8"
+as the same thing said. A different number, unit or level is still critical (tests added).
+
+| Clip | Critical flags before | Critical flags after | Sentences needing review after |
+|---|---|---|---|
+| CT cervical spine | 2 | 0 | 3 of 5 |
+| CT abdomen | 10 | 4 | 7 of 7 |
+
+The 4 left on the abdomen clip are real disagreements (a number one engine dropped, ilium/ileum,
+"mediator" against "mid ureter"). This rule was written after looking at these two clips, so the
+counts are not a blind result.

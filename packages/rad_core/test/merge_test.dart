@@ -158,4 +158,35 @@ void main() {
       expect(r.text, 'normal cervical lordotic curvature');
     });
   });
+
+  group('the same thing written two ways is not a difference', () {
+    test('number words and digits', () {
+      final r = m('measures 8 mm', 'measures eight mm');
+      expect(r.needsReview, isFalse);
+    });
+    test('long and short units', () {
+      final r = m('measures 11 centimeters.', 'measures 11 cm');
+      expect(r.needsReview, isFalse);
+    });
+    test('spinal levels with and without a hyphen', () {
+      final r = m('at C4, C5, C5 C6 and C6 C7', 'at C4-C5, C5-C6 and C6-C7');
+      expect(r.needsReview, isFalse);
+    });
+    test('x joined to the number', () {
+      final r = m('10 x 8 mm', '10 x8 mm');
+      expect(r.needsReview, isFalse);
+    });
+    test('a different number is still critical', () {
+      final r = m('measures 8 mm', 'measures nine mm');
+      expect(r.hasCritical, isTrue);
+    });
+    test('a different level is still critical', () {
+      final r = m('at C4 C5', 'at C5-C6');
+      expect(r.hasCritical, isTrue);
+    });
+    test('a different unit is still critical', () {
+      final r = m('measures 8 mm', 'measures 8 centimeters');
+      expect(r.hasCritical, isTrue);
+    });
+  });
 }
