@@ -13,3 +13,5 @@ Decisions that shape the code. Add a dated line when one changes.
 - **The core holds no word list.** The app supplies a medical list and an ordinary-English list through the `Lexicon` interface. RadLex is the planned medical base (its licence allows commercial use and its licence text must ship). (26 Nov 2026)
 - **Release 1 covers all modalities**, not ultrasound only. Founder's decision, 26 Nov 2026.
 - **Training the small report-checking model is deferred.** The dictation app comes first. Founder's decision, 26 Nov 2026.
+- **A short pause ends a part, a long pause ends a sentence.** The re-check reads whole sentences (parts joined across pauses under 1.8 s, capped at 25 s). Parts that are only noise or hesitation sounds are dropped. (27 Nov 2026)
+- **Phrase heads that are not everyday words expect a known continuation.** A difference after "ligamentum" that completes no known phrase is flagged even if one engine wrote real words. (27 Nov 2026)

@@ -5,6 +5,13 @@
 /// whole sentence once more, then a stronger engine re-checks it in the
 /// background. Where the two disagree, the sentence is flagged.
 ///
+/// A short pause does not end a sentence. The speaker's words between short
+/// pauses are "parts"; parts are joined into one sentence until a longer
+/// pause, and the re-check reads the whole sentence at once. That gives the
+/// stronger engine more context and stops a mid-sentence hesitation from
+/// cutting the sentence up. A part that is only noise or a hesitation sound
+/// is dropped.
+///
 /// Rules the controller keeps:
 /// - A sentence the user has edited is never overwritten by the re-check.
 /// - A late draft never replaces a finished sentence.
@@ -35,7 +42,9 @@ class LiveText extends DictationUpdate {
   final String text;
 }
 
-/// The speaker paused. This is the fast engine's text for the whole sentence.
+/// The speaker paused. This is the fast engine's text for the sentence so far.
+/// It can arrive more than once for a sentence, each time longer, as further
+/// parts are spoken after short pauses.
 class SentenceHeard extends DictationUpdate {
   SentenceHeard(super.sentence, this.text);
   final String text;
@@ -99,6 +108,8 @@ class TwoPassController {
     required this.recheck,
     Segmenter? segmenter,
     this.liveIntervalMs = 300,
+    this.sentencePauseMs = 1800,
+    this.maxSentenceMs = 25000,
     this.prompt,
     this.lexicon,
   }) : _segmenter = segmenter ?? Segmenter();
@@ -112,6 +123,13 @@ class TwoPassController {
   /// How much new audio must arrive before the draft is refreshed.
   final int liveIntervalMs;
 
+  /// Silence that ends a sentence. Shorter pauses only end a part of it.
+  final int sentencePauseMs;
+
+  /// A sentence longer than this is closed at the next short pause, so the
+  /// re-check never has to read more than the engine handles in one go.
+  final int maxSentenceMs;
+
   /// Vocabulary hint passed to both engines.
   final String? prompt;
 
@@ -121,7 +139,6 @@ class TwoPassController {
 
   final Segmenter _segmenter;
   final Set<int> _edited = {};
-  final Set<int> _finished = {};
 
   /// Tell the controller the user changed this sentence by hand. A re-check
   /// that arrives afterwards is reported but not applied.
@@ -136,41 +153,79 @@ class TwoPassController {
     }
 
     unawaited(() async {
-      var sentence = 0;
+      var nextId = 0;
+      _Sentence? open; // the sentence still being spoken, if any
       var liveBusy = false;
       var sinceLiveMs = 0;
+      var silenceMs = 0;
       final background = <Future<void>>[];
+
+      void close() {
+        final s = open;
+        if (s == null) return;
+        open = null;
+        background.add(_recheck(s, emit));
+      }
+
+      void endPart(Float32List samples) {
+        final s = open!;
+        final part = s.parts.length;
+        s.parts.add(samples);
+        s.heard.add(null);
+        s.audioMs += samples.length * 1000 ~/ sampleRate;
+        s.hearing.add(_hear(s, part, samples, emit));
+        silenceMs = 0;
+        if (s.audioMs >= maxSentenceMs) close();
+      }
+
       try {
         await for (final chunk in source.chunks()) {
+          final chunkMs = chunk.length * 1000 ~/ sampleRate;
           for (final event in _segmenter.add(chunk)) {
             switch (event) {
               case SpeechStart():
-                sentence++;
+                open ??= _Sentence(++nextId);
                 sinceLiveMs = 0;
               case SpeechEnd():
-                background.add(_finish(sentence, event.samples, emit));
+                endPart(event.samples);
             }
           }
-          if (!_segmenter.inSpeech) continue;
-          sinceLiveMs += chunk.length * 1000 ~/ sampleRate;
+          if (!_segmenter.inSpeech) {
+            // The segmenter has already waited its own pause before ending the part.
+            if (open != null && open!.parts.isNotEmpty) {
+              silenceMs += chunkMs;
+              if (silenceMs + _segmenter.pauseMs >= sentencePauseMs) close();
+            }
+            continue;
+          }
+          sinceLiveMs += chunkMs;
           if (sinceLiveMs < liveIntervalMs || liveBusy) continue; // never queue drafts: the newest audio wins
           sinceLiveMs = 0;
           liveBusy = true;
-          final id = sentence;
+          final s = open!;
+          final part = s.parts.length;
           final snapshot = _segmenter.current;
           background.add(() async {
             try {
               final text = await live.transcribe(snapshot, prompt: prompt);
-              if (!_finished.contains(id)) emit(LiveText(id, text));
+              if (s.parts.length == part && !s.closed) {
+                final draft = [...s.heardSoFar, text].where((t) => t.isNotEmpty).join(' ');
+                if (draft.isNotEmpty) emit(LiveText(s.id, draft));
+              }
             } catch (e) {
-              if (!_finished.contains(id)) emit(EngineFailed(id, stage: 'live', error: e));
+              if (s.parts.length == part && !s.closed) emit(EngineFailed(s.id, stage: 'live', error: e));
             } finally {
               liveBusy = false;
             }
           }());
         }
         final tail = _segmenter.flush();
-        if (tail != null) background.add(_finish(sentence, tail.samples, emit));
+        if (tail != null) {
+          open ??= _Sentence(++nextId);
+          endPart(tail.samples);
+        }
+        close();
+        // A re-check can add nothing new to this list, so one pass is enough.
         await Future.wait(background);
       } finally {
         await out.close();
@@ -179,29 +234,65 @@ class TwoPassController {
     return out.stream;
   }
 
-  Future<void> _finish(int id, Float32List samples, void Function(DictationUpdate) emit) async {
-    _finished.add(id); // from here on, late drafts for this sentence are dropped
-    final String heard;
+  /// The fast engine reads one finished part.
+  Future<void> _hear(_Sentence s, int part, Float32List samples, void Function(DictationUpdate) emit) async {
     try {
-      heard = await live.transcribe(samples, prompt: prompt);
+      final text = await live.transcribe(samples, prompt: prompt);
+      s.heard[part] = hasSpokenContent(text) ? text : ''; // noise or a hesitation sound: dropped
     } catch (e) {
-      emit(EngineFailed(id, stage: 'heard', error: e));
+      s.heard[part] = '';
+      s.failed = true;
+      emit(EngineFailed(s.id, stage: 'heard', error: e));
       return;
     }
-    emit(SentenceHeard(id, heard));
+    final soFar = s.heardSoFar.join(' ');
+    if (soFar.isNotEmpty) emit(SentenceHeard(s.id, soFar));
+  }
+
+  /// The stronger engine reads the whole sentence once every part is heard.
+  Future<void> _recheck(_Sentence s, void Function(DictationUpdate) emit) async {
+    s.closed = true;
+    await Future.wait(s.hearing);
+    final keep = [for (var i = 0; i < s.parts.length; i++) if (s.heard[i]!.isNotEmpty) s.parts[i]];
+    if (keep.isEmpty) return; // nothing but noise, or the fast engine failed on every part
+    final heard = s.heardSoFar.join(' ');
+    final audio = Float32List(keep.fold(0, (n, p) => n + p.length));
+    var at = 0;
+    for (final p in keep) {
+      audio.setRange(at, at + p.length, p);
+      at += p.length;
+    }
     try {
-      final better = await recheck.transcribe(samples, prompt: prompt);
+      final better = await recheck.transcribe(audio, prompt: prompt);
       emit(SentenceRechecked(
-        id,
+        s.id,
         heard: heard,
         rechecked: better,
-        applied: !_edited.contains(id),
+        applied: !_edited.contains(s.id),
         differences: diffWords(heard, better),
         criticalWords: criticalWordsIn(better),
         merged: lexicon == null ? null : mergeTranscripts(heard, better, lexicon!),
       ));
     } catch (e) {
-      emit(EngineFailed(id, stage: 'recheck', error: e));
+      emit(EngineFailed(s.id, stage: 'recheck', error: e));
     }
   }
+}
+
+/// One sentence being assembled from the parts spoken between short pauses.
+class _Sentence {
+  _Sentence(this.id);
+
+  final int id;
+  final List<Float32List> parts = [];
+
+  /// The fast engine's text per part; null until heard, empty if dropped.
+  final List<String?> heard = [];
+  final List<Future<void>> hearing = [];
+  int audioMs = 0;
+  bool closed = false;
+  bool failed = false;
+
+  /// Texts of the parts heard so far, in spoken order, without dropped parts.
+  List<String> get heardSoFar => [for (final t in heard) if (t != null && t.isNotEmpty) t];
 }

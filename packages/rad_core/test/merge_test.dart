@@ -6,7 +6,8 @@ import 'support.dart';
 void main() {
   final lex = SetLexicon(
     medical: ['lordotic', 'stenosis', 'lytic', 'sclerotic', 'thecal', 'sac', 'liver', 'kidney', 'lesion', 'calculus', 'hepatomegaly', 'splenomegaly', 'effusion', 'osseous', 'canal', 'foraminal'],
-    ordinary: ['the', 'is', 'are', 'of', 'in', 'a', 'normal', 'curvature', 'with', 'and', 'seen', 'noted', 'shows', 'central', 'severe', 'light', 'sick', 'measures', 'there', 'mild', 'narrowing'],
+    ordinary: ['the', 'is', 'are', 'of', 'in', 'a', 'normal', 'curvature', 'with', 'and', 'seen', 'noted', 'shows', 'central', 'severe', 'light', 'sick', 'measures', 'there', 'mild', 'narrowing', 'flavor', 'or', 'hypertrophy'],
+    phrases: ['ligamentum flavum', 'ligamentum nuchae', 'ligamentum teres hepatis', 'severe stenosis', 'normal variant'],
   );
   MergedSentence m(String heard, String rechecked) => mergeTranscripts(heard, rechecked, lex);
 
@@ -99,6 +100,32 @@ void main() {
     });
     test('a level heard by only one engine is critical', () {
       expect(m('in C4 C5 C6 and C7', 'in C4 C5 and C7').hasCritical, isTrue);
+    });
+  });
+
+  group('medical phrases', () {
+    test('ordinary words beating a non-word after a phrase head are flagged, not accepted in silence', () {
+      final r = m('or ligamentum flavor and hypertrophy is seen', 'or ligamentum flavan hypertrophy is seen');
+      expect(r.needsReview, isTrue);
+      expect(r.flags.single.importance, Importance.review);
+      expect(r.flags.single.reason, contains('flavum'));
+    });
+    test('a word that completes the phrase is accepted without a flag', () {
+      final r = m('or ligamentum flavan hypertrophy', 'or ligamentum flavum hypertrophy');
+      expect(r.text, contains('ligamentum flavum'));
+      expect(r.needsReview, isFalse);
+    });
+    test('words that start no phrase are unaffected', () {
+      expect(m('the liver is normel', 'the liver is normal').needsReview, isFalse);
+    });
+    test('an everyday word that also starts a phrase does not trigger the check', () {
+      // "normal" starts "normal variant", but almost anything can follow "normal".
+      expect(m('normal cervical odotic curvature', 'normal cervical lordotic curvature').needsReview, isFalse);
+      expect(m('normal curvatur is seen', 'normal curvature is seen').needsReview, isFalse);
+    });
+    test('the lexicon lists what may follow a phrase head', () {
+      expect(lex.continuations('ligamentum'), {'flavum', 'nuchae', 'teres'});
+      expect(lex.continuations('liver'), isEmpty);
     });
   });
 

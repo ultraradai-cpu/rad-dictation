@@ -3,7 +3,7 @@
 //
 // Usage:
 //   dart run bin/dictate_file.dart <file.wav> <parakeet_model_dir> [whisper_model] [--fast] [--prompt=...]
-//       [--medical=words.txt --english=words.txt]
+//       [--medical=words.txt --english=words.txt --phrases=phrases.txt]
 //
 // The two word lists (one word per line) switch on the word-by-word merge. They are not kept in the repository.
 import 'dart:io';
@@ -26,7 +26,7 @@ Future<void> main(List<String> argv) async {
   }
 
   final medical = words('medical'), english = words('english');
-  final lexicon = medical.isEmpty && english.isEmpty ? null : SetLexicon(medical: medical, ordinary: english);
+  final lexicon = medical.isEmpty && english.isEmpty ? null : SetLexicon(medical: medical, ordinary: english, phrases: words('phrases'));
   final python = Platform.environment['PYTHON'] ?? 'python3';
   final server = File.fromUri(Platform.script.resolve('../engine_server.py')).path;
 
@@ -47,10 +47,10 @@ Future<void> main(List<String> argv) async {
         drafts++;
         stdout.writeln('${t()}s  draft  #${u.sentence}  ${u.text}');
       case SentenceHeard():
-        sentences++;
         heardAt[u.sentence] = clock.elapsedMilliseconds;
         stdout.writeln('${t()}s  HEARD  #${u.sentence}  ${u.text}');
       case SentenceRechecked():
+        sentences++;
         recheckWait.add((clock.elapsedMilliseconds - heardAt[u.sentence]!) / 1000);
         if (u.enginesDisagree) flagged++;
         if (u.needsReview) needReview++;

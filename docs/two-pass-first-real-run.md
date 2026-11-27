@@ -66,3 +66,31 @@ of ordinary words is the merge's blind spot. It needs either a radiology phrase 
 flag whenever the two engines differ next to a medical term.
 
 Still open from the first run: speed on a shared CPU, sentence splitting, noise and side remarks read as speech.
+
+## After phrase checking and sentence grouping (27 Nov 2026, same clip)
+
+Two more changes:
+
+- **Phrase check.** If the word before a difference starts a known medical phrase and is not an everyday word
+  ("ligamentum"), and neither engine wrote a word that completes one, the difference is flagged for review even
+  when one side is made of real words.
+- **Sentence grouping.** Words between short pauses are parts. Parts are joined into one sentence until a pause of
+  1.8 s, and the re-check reads the whole sentence at once. A part that is only noise or a hesitation sound is dropped.
+
+| | First run | With merge | With phrases and grouping |
+|---|---|---|---|
+| Units re-checked | 15 fragments | 15 fragments | 5 sentences |
+| Units flagged for review | 14 | 6 | 3 |
+| Individual flags shown | not counted | 8 | 9 |
+| Critical flags | not separated | 1 | 1 |
+
+- "Ligamentum flavor and" is now flagged. The phrase list used was RadLex's multi-word terms, which holds Latin
+  ligament names but not "ligamentum flavum", so the flag's suggestion is unhelpful even though the flag is right.
+- With whole sentences the re-check engine did better: "thecal sac" is now correct (it was "thecal sick").
+- The noise fragments at the start ("Um", "Mm-hmm") are gone.
+- A first version of the phrase check fired on everyday words ("cervical", "severe", "fracture") and flagged far too
+  much. It now ignores phrase heads that are ordinary English words.
+
+Not fixed: side remarks ("hello report loud") are still transcribed into the report. Trivial flags remain ("bony"
+against "bone"). Speed was not measured in these runs (they used fast playback); the 24-second wait from the first
+run stands until measured again, though five re-checks instead of fifteen should reduce it.

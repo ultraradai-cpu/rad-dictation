@@ -30,6 +30,13 @@ void main() {
   test('the unit mm is never treated as a hesitation sound', () {
     expect(diffWords('measures 8 mm', 'measures 8').single.live, 'mm');
   });
+  test('noise and hesitation sounds are not spoken content', () {
+    for (final t in ['', 'Um', 'Mm-hmm.', 'Oh', 'uh uh']) {
+      expect(hasSpokenContent(t), isFalse, reason: t);
+    }
+    expect(hasSpokenContent('measures 8 mm'), isTrue);
+    expect(hasSpokenContent('Hello.'), isTrue); // a real word: not for the controller to judge
+  });
   test('critical words are listed in order', () {
     expect(criticalWordsIn('Hypoechoic lesion in the left lobe; right kidney normal.'), ['hypoechoic', 'left', 'right']);
     expect(criticalWordsIn('Liver is normal.'), isEmpty);

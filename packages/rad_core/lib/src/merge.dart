@@ -9,7 +9,11 @@
 ///   wins and nothing is flagged;
 /// - if both wrote real words and a medical term is involved, it is marked
 ///   [Importance.review];
-/// - ordinary small-word differences ("is" / "are") are not flagged.
+/// - ordinary small-word differences ("is" / "are") are not flagged;
+/// - if the word before the difference starts a known medical phrase
+///   ("ligamentum ...") and neither engine wrote a word that completes one,
+///   it is marked for review even if one side is made of real words. This
+///   catches a wrong phrase of ordinary words beating a non-word in silence.
 ///
 /// Hesitation sounds ("uh", "um") are left out of the merged text and counted.
 library;
@@ -136,8 +140,22 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
       importance = Importance.none;
       reason = 'ordinary wording difference';
     }
+    // A phrase head such as "ligamentum" expects one of a few next words.
+    var level = importance;
+    var why = reason;
+    final before = out.isEmpty ? '' : _key(out.last);
+    // Only for heads that are not everyday words: "ligamentum" expects a few
+    // endings, while "cervical" or "severe" can be followed by almost anything.
+    final expected = lexicon.isOrdinary(before) ? const <String>{} : lexicon.continuations(before);
+    if (level == Importance.none && expected.isNotEmpty) {
+      bool completes(List<String> w) => w.isNotEmpty && expected.contains(w.first);
+      if (!completes(wa) && !completes(wb)) {
+        level = Importance.review;
+        why = '"$before" is normally followed by ${(expected.toList()..sort()).take(4).join(', ')}; neither engine wrote that';
+      }
+    }
     out.addAll(chosen == Chosen.heard ? [for (final i in ra) a[i]] : [for (final j in rb) b[j]]);
-    decisions.add(MergeDecision(heard: ta, rechecked: tb, chosen: chosen, importance: importance, reason: reason));
+    decisions.add(MergeDecision(heard: ta, rechecked: tb, chosen: chosen, importance: level, reason: why));
     ra.clear();
     rb.clear();
   }

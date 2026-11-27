@@ -47,6 +47,12 @@ const _fillers = {'uh', 'um', 'er', 'erm', 'eh', 'ah', 'hmm'};
 
 List<String> _contentWords(String text) => [for (final w in _words(text)) if (!_fillers.contains(w)) w];
 
+const _noise = {..._fillers, 'oh', 'ugh', 'huh', 'mm', 'mhm', 'mmhmm', 'ha'};
+
+/// False when [text] is empty or holds nothing but hesitation sounds, which is
+/// what a speech engine tends to write for a cough, a click or room noise.
+bool hasSpokenContent(String text) => _words(text).any((w) => !_noise.contains(w));
+
 /// The critical words in [text], in order, with repeats.
 List<String> criticalWordsIn(String text) => [for (final w in _words(text)) if (_critical.contains(w)) w];
 

@@ -7,7 +7,8 @@ import 'support.dart';
 
 void main() {
   final oneSentence = audio([(300, false), (1500, true), (1200, false)]);
-  final twoSentences = audio([(300, false), (1200, true), (1200, false), (1200, true), (1200, false)]);
+  final twoSentences = audio([(300, false), (1200, true), (2600, false), (1200, true), (2600, false)]);
+  final onePausedSentence = audio([(300, false), (1200, true), (1000, false), (1200, true), (2600, false)]);
 
   test('draft text appears while speaking, then the sentence is heard and re-checked', () async {
     final live = FakeEngine('fast', (call, a) async => 'draft $call');
@@ -103,6 +104,58 @@ void main() {
     final updates = await TwoPassController(live: live, recheck: recheck).run(MemoryAudioSource(twoSentences)).toList();
     expect(updates.whereType<SentenceHeard>().map((u) => u.sentence), [1, 2]);
     expect(updates.whereType<SentenceRechecked>().map((u) => u.sentence).toSet(), {1, 2});
+  });
+
+  group('short pauses inside a sentence', () {
+    test('parts on either side of a short pause are one sentence, re-checked once over all the audio', () async {
+      // Drafts are switched off here, so the fast engine is called once per finished part.
+      final live = FakeEngine('fast', (c, a) async => 'part $c');
+      final recheck = FakeEngine('strong', (c, a) async => 'whole sentence');
+      final updates = await TwoPassController(live: live, recheck: recheck, liveIntervalMs: 100000).run(MemoryAudioSource(onePausedSentence)).toList();
+      expect(live.lengthsMs, hasLength(2));
+      expect(updates.map((u) => u.sentence).toSet(), {1});
+      expect(recheck.lengthsMs, hasLength(1));
+      expect(recheck.lengthsMs.single, greaterThanOrEqualTo(2400)); // both parts
+      expect(updates.whereType<SentenceRechecked>().single.heard, 'part 1 part 2');
+    });
+    test('the heard text grows part by part', () async {
+      final live = FakeEngine('fast', (c, a) async => 'part $c');
+      final recheck = FakeEngine('strong', (c, a) async => 'r');
+      final heard = (await TwoPassController(live: live, recheck: recheck, liveIntervalMs: 100000).run(MemoryAudioSource(onePausedSentence)).toList()).whereType<SentenceHeard>().map((u) => u.text).toList();
+      expect(heard, ['part 1', 'part 1 part 2']);
+    });
+    test('a draft for the second part is shown after the first part, not instead of it', () async {
+      // A finished part is about 1.5 s long (1.2 s of speech plus padding); drafts every 500 ms are shorter.
+      final live = FakeEngine('fast', (c, a) async => a.length > 16000 * 1.25 ? 'first part' : 'dr');
+      final recheck = FakeEngine('strong', (c, a) async => 'r');
+      final drafts = (await TwoPassController(live: live, recheck: recheck, liveIntervalMs: 500).run(MemoryAudioSource(onePausedSentence)).toList()).whereType<LiveText>().map((u) => u.text).toList();
+      expect(drafts, contains('first part dr'));
+    });
+    test('a very long sentence is closed at a short pause once it passes the limit', () async {
+      final live = FakeEngine('fast', (c, a) async => 'p');
+      final recheck = FakeEngine('strong', (c, a) async => 'r');
+      final long = audio([(300, false), (1500, true), (1000, false), (1500, true), (1000, false), (1500, true), (2600, false)]);
+      final updates = await TwoPassController(live: live, recheck: recheck, maxSentenceMs: 3000).run(MemoryAudioSource(long)).toList();
+      expect(updates.whereType<SentenceRechecked>().length, 2);
+    });
+  });
+
+  group('noise', () {
+    test('a part that is only a hesitation sound is dropped and never re-checked', () async {
+      final live = FakeEngine('fast', (c, a) async => 'Um');
+      final recheck = FakeEngine('strong', (c, a) async => 'Oh');
+      final updates = await TwoPassController(live: live, recheck: recheck).run(MemoryAudioSource(oneSentence)).toList();
+      expect(updates.whereType<SentenceHeard>(), isEmpty);
+      expect(updates.whereType<SentenceRechecked>(), isEmpty);
+      expect(recheck.lengthsMs, isEmpty);
+    });
+    test('a noise part inside a sentence is left out of the re-check audio and the heard text', () async {
+      final live = FakeEngine('fast', (c, a) async => c == 1 ? 'Mm-hmm.' : 'liver is normal');
+      final recheck = FakeEngine('strong', (c, a) async => 'liver is normal');
+      final updates = await TwoPassController(live: live, recheck: recheck, liveIntervalMs: 100000).run(MemoryAudioSource(onePausedSentence)).toList();
+      expect(updates.whereType<SentenceRechecked>().single.heard, 'liver is normal');
+      expect(recheck.lengthsMs.single, lessThan(2000)); // only the second part's audio
+    });
   });
 
   test('a failed re-check is reported and the heard text stands', () async {
