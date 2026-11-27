@@ -70,8 +70,8 @@ engine, or the main engine with Parakeet as the second opinion.
 **Before relying on it:**
 
 - **Licence.** The model is under Google's Health AI Developer Foundations Terms of Use, not an open-source
-  licence. Whether it may be bundled in a paid product, and under what clinical-use conditions, must be read from
-  the terms and confirmed by a lawyer. Being checked.
+  licence. The terms appear to allow bundling in a paid product under conditions; see `medasr-licence-notes.md`.
+  A lawyer must confirm.
 - **Real accuracy.** Nothing here is scored on real speech. The founder's corrected transcripts are needed.
 - **Vocabulary prompt.** It takes no prompt; personal vocabulary would have to come from fine-tuning or the
   correction layer.
