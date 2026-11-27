@@ -51,6 +51,19 @@ class SentenceHeard extends DictationUpdate {
 }
 
 /// The stronger engine has re-checked the sentence.
+const _reportWords = {'findings', 'finding', 'impression', 'impressions', 'technique', 'history', 'indication', 'comparison', 'normal', 'study', 'advised', 'correlation'};
+
+/// Whether [text] looks like a remark to someone in the room rather than
+/// dictation: at most four words, none medical, no number, no report word.
+bool isLikelyAside(String text, Lexicon lexicon) {
+  final words = [
+    for (final w in text.toLowerCase().split(RegExp(r'[^a-z0-9]+')))
+      if (w.isNotEmpty) w
+  ];
+  if (words.isEmpty || words.length > 4) return false;
+  return !words.any((w) => lexicon.isMedical(w) || _reportWords.contains(w) || RegExp(r'\d').hasMatch(w));
+}
+
 class SentenceRechecked extends DictationUpdate {
   SentenceRechecked(
     super.sentence, {
@@ -60,7 +73,14 @@ class SentenceRechecked extends DictationUpdate {
     required this.differences,
     required this.criticalWords,
     this.merged,
+    this.likelyAside = false,
   });
+
+  /// True when the sentence is a few words with no medical or report word in
+  /// it ("Thank you please"), so it was probably said to someone in the room.
+  /// The app should show it apart from the report and let the user put it
+  /// back with one action. Nothing is deleted. Always false without a lexicon.
+  final bool likelyAside;
 
   /// The fast engine's text.
   final String heard;
@@ -264,6 +284,7 @@ class TwoPassController {
     }
     try {
       final better = await recheck.transcribe(audio, prompt: prompt);
+      final merged = lexicon == null ? null : mergeTranscripts(heard, better, lexicon!);
       emit(SentenceRechecked(
         s.id,
         heard: heard,
@@ -271,7 +292,8 @@ class TwoPassController {
         applied: !_edited.contains(s.id),
         differences: diffWords(heard, better),
         criticalWords: criticalWordsIn(better),
-        merged: lexicon == null ? null : mergeTranscripts(heard, better, lexicon!),
+        merged: merged,
+        likelyAside: lexicon != null && isLikelyAside(merged?.text ?? better, lexicon!),
       ));
     } catch (e) {
       emit(EngineFailed(s.id, stage: 'recheck', error: e));

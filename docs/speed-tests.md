@@ -117,3 +117,32 @@ as the same thing said. A different number, unit or level is still critical (tes
 The 4 left on the abdomen clip are real disagreements (a number one engine dropped, ilium/ileum,
 "mediator" against "mid ureter"). This rule was written after looking at these two clips, so the
 counts are not a blind result.
+
+## Fewer review flags, and side remarks (27 Nov 2026)
+
+Two merge rules were added. A difference is now settled without a flag when:
+
+1. one engine completes a known phrase with the word before it ("ligamentum" + "flavum") and the other does not;
+2. one engine wrote an everyday word, the other a medical term, and the two are spelt alike
+   ("lever" / "liver", "enclave" / "endplate"). The medical term is kept, whichever engine wrote it.
+
+Sides, numbers, units, negations and look-alike pairs are checked first and are always flagged.
+
+Check on 80 synthetic sentences with known true text (Parakeet against MedASR, `bin/merge_eval.dart`):
+sentences flagged 25 -> 24; silent decisions that kept wrong wording 4 -> 4 (all four are spacing
+differences such as "utero placental"). So the rules did no harm there, and little good: synthetic
+voices produce few of these mishearings.
+
+On the two real clips (not blind; the rules were written after reading them):
+
+| Clip | Sentences needing review, before -> after | Flags left |
+|---|---|---|
+| CT cervical spine | 3 -> 2 of 5 | 3 |
+| CT abdomen | 7 -> 6 of 7 | 9 (4 critical) |
+
+Most flags left are real: both engines wrote non-words, a dropped number, ilium/ileum, "head" against
+"fat". Two come from words missing from the word list ("thecal", "hydroureteronephrosis").
+
+Side remarks: a re-checked sentence of at most four words with no medical word, number or report word
+is marked `likelyAside` ("Thank you please"). The app should show it apart from the report; nothing is
+deleted. A remark joined to a dictated sentence ("Hello. without the severe...") is not caught.

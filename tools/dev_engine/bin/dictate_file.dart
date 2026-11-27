@@ -95,7 +95,7 @@ Future<void> main(List<String> argv) async {
         if (u.merged?.hasCritical ?? false) critical++;
         stdout.writeln('${t()}s  CHECK  #${u.sentence}  ${u.rechecked}');
         if (u.merged case final m?) {
-          stdout.writeln('          MERGED: ${formatDictation(m.text).text}');
+          stdout.writeln('          MERGED: ${formatDictation(m.text).text}${u.likelyAside ? '   [likely side remark, kept out of the report]' : ''}');
           for (final d in m.decisions) {
             stdout.writeln('            $d');
           }

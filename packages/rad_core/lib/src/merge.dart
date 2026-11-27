@@ -89,6 +89,28 @@ String _key(String token) {
 bool _isCritical(String key) =>
     _criticalWords.contains(key) || _negations.contains(key) || _units.contains(key) || RegExp(r'\d').hasMatch(key);
 
+/// How alike two pieces of text are when written without spaces: 1 is the
+/// same letters, 0 is nothing in common. Used as a rough stand-in for "sounds alike".
+double _alike(List<String> a, List<String> b) {
+  final x = a.join(), y = b.join();
+  if (x.isEmpty || y.isEmpty) return 0;
+  var prev = List.generate(y.length + 1, (j) => j);
+  for (var i = 1; i <= x.length; i++) {
+    final cur = List.filled(y.length + 1, i);
+    for (var j = 1; j <= y.length; j++) {
+      final sub = prev[j - 1] + (x[i - 1] == y[j - 1] ? 0 : 1);
+      final ins = cur[j - 1] + 1, del = prev[j] + 1;
+      cur[j] = sub < ins ? (sub < del ? sub : del) : (ins < del ? ins : del);
+    }
+    prev = cur;
+  }
+  final longest = x.length > y.length ? x.length : y.length;
+  return 1 - prev[y.length] / longest;
+}
+
+/// Two wordings count as sounding alike at or above this value.
+const _soundsAlike = 0.5;
+
 /// Merges [heard] (fast engine) with [rechecked] (stronger engine).
 MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon) {
   var fillers = 0;
@@ -99,7 +121,8 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
     final spaced = text
         .replaceAllMapped(RegExp(r'(\d)(?=[A-Za-z]\d)'), (m) => '${m[1]} ')
         .replaceAllMapped(RegExp(r'\b([A-Za-z]\d{1,2})-(?=[A-Za-z]\d)'), (m) => '${m[1]} ')
-        .replaceAllMapped(RegExp(r'\b[xX](?=\d)'), (m) => 'x ');
+        .replaceAllMapped(RegExp(r'\b[xX](?=\d)'), (m) => 'x ')
+        .replaceAll(RegExp(r'\ba prox\b', caseSensitive: false), 'approx');
     for (final t in spaced.split(RegExp(r'\s+'))) {
       final k = _key(t);
       if (k.isEmpty) continue;
@@ -132,6 +155,12 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
     final wa = [for (final i in ra) ka[i]], wb = [for (final j in rb) kb[j]];
     final ta = [for (final i in ra) a[i]].join(' '), tb = [for (final j in rb) b[j]].join(' ');
     bool allKnown(List<String> w) => w.isNotEmpty && w.every(lexicon.knows);
+    bool anyMedical(List<String> w) => w.any(lexicon.isMedical);
+    // The word before this difference, if it starts a known phrase ("ligamentum" -> flavum, nuchae...).
+    final head = out.isEmpty ? '' : _key(out.last);
+    final next = lexicon.isOrdinary(head) ? const <String>{} : lexicon.continuations(head);
+    bool completesPhrase(List<String> w) => w.isNotEmpty && next.contains(w.first);
+    final alike = _alike(wa, wb) >= _soundsAlike;
     final Chosen chosen;
     final Importance importance;
     final String reason;
@@ -147,6 +176,22 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
       chosen = Chosen.heard;
       importance = Importance.none;
       reason = 're-check engine wrote a non-word';
+    } else if (allKnown(wb) && completesPhrase(wb) && !completesPhrase(wa)) {
+      chosen = Chosen.rechecked;
+      importance = Importance.none;
+      reason = 'the re-check engine completed the known phrase "$head ${wb.first}"';
+    } else if (allKnown(wa) && completesPhrase(wa) && !completesPhrase(wb)) {
+      chosen = Chosen.heard;
+      importance = Importance.none;
+      reason = 'the fast engine completed the known phrase "$head ${wa.first}"';
+    } else if (alike && allKnown(wa) && allKnown(wb) && anyMedical(wb) && !anyMedical(wa)) {
+      chosen = Chosen.rechecked;
+      importance = Importance.none;
+      reason = 'the fast engine wrote an everyday word that sounds like the medical term';
+    } else if (alike && allKnown(wa) && allKnown(wb) && anyMedical(wa) && !anyMedical(wb)) {
+      chosen = Chosen.heard;
+      importance = Importance.none;
+      reason = 'the re-check engine wrote an everyday word that sounds like the medical term';
     } else if (!allKnown(wa) && !allKnown(wb)) {
       chosen = Chosen.rechecked;
       importance = Importance.review;

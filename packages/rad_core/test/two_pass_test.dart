@@ -196,4 +196,20 @@ void main() {
     expect(live.prompts.toSet(), {'USG abdomen'});
     expect(recheck.prompts.toSet(), {'USG abdomen'});
   });
+
+  group('side remarks', () {
+    final lex = SetLexicon(medical: {'liver', 'lesion', 'fracture'}, ordinary: {'thank', 'you', 'please', 'no', 'is', 'the', 'seen'}, phrases: const {});
+    test('a short sentence with no medical word is a likely side remark', () {
+      expect(isLikelyAside('Thank you please.', lex), isTrue);
+    });
+    test('short dictation is not', () {
+      expect(isLikelyAside('No fracture.', lex), isFalse);
+      expect(isLikelyAside('Impression:', lex), isFalse);
+      expect(isLikelyAside('Normal study.', lex), isFalse);
+      expect(isLikelyAside('8 mm', lex), isFalse);
+    });
+    test('a longer sentence is never marked', () {
+      expect(isLikelyAside('thank you please you is the seen', lex), isFalse);
+    });
+  });
 }

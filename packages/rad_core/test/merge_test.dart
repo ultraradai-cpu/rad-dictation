@@ -6,7 +6,7 @@ import 'support.dart';
 void main() {
   final lex = SetLexicon(
     medical: ['lordotic', 'stenosis', 'lytic', 'sclerotic', 'thecal', 'sac', 'liver', 'kidney', 'lesion', 'calculus', 'hepatomegaly', 'splenomegaly', 'effusion', 'osseous', 'canal', 'foraminal'],
-    ordinary: ['the', 'is', 'are', 'of', 'in', 'a', 'normal', 'curvature', 'with', 'and', 'seen', 'noted', 'shows', 'central', 'severe', 'light', 'sick', 'measures', 'there', 'mild', 'narrowing', 'flavor', 'or', 'hypertrophy'],
+    ordinary: ['the', 'is', 'are', 'of', 'in', 'a', 'normal', 'curvature', 'with', 'and', 'seen', 'noted', 'shows', 'central', 'severe', 'light', 'sick', 'measures', 'there', 'mild', 'narrowing', 'flavor', 'or', 'hypertrophy', 'lever', 'river', 'sack'],
     phrases: ['ligamentum flavum', 'ligamentum nuchae', 'ligamentum teres hepatis', 'severe stenosis', 'normal variant'],
   );
   MergedSentence m(String heard, String rechecked) => mergeTranscripts(heard, rechecked, lex);
@@ -187,6 +187,30 @@ void main() {
     test('a different unit is still critical', () {
       final r = m('measures 8 mm', 'measures 8 centimeters');
       expect(r.hasCritical, isTrue);
+    });
+  });
+
+  group('explained mishearings are settled without a flag', () {
+    test('an everyday word that sounds like the medical term the re-check wrote', () {
+      final r = m('the lever is normal', 'the liver is normal');
+      expect(r.needsReview, isFalse);
+      expect(r.text, 'the liver is normal');
+    });
+    test('the same the other way round keeps the fast engine', () {
+      final r = m('the liver is normal', 'the lever is normal');
+      expect(r.needsReview, isFalse);
+      expect(r.text, 'the liver is normal');
+    });
+    test('the re-check engine completing a known phrase', () {
+      final r = m('ligamentum flavor and hypertrophy', 'ligamentum flavum hypertrophy');
+      expect(r.needsReview, isFalse);
+      expect(r.text, 'ligamentum flavum hypertrophy');
+    });
+    test('two different medical terms are still flagged', () {
+      expect(m('the liver is normal', 'the kidney is normal').needsReview, isTrue);
+    });
+    test('an everyday word that does not sound like the term is still flagged', () {
+      expect(m('the light is normal', 'the kidney is normal').needsReview, isTrue);
     });
   });
 }
