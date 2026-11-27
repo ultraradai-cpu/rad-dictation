@@ -2,7 +2,7 @@
 // playing the file at microphone speed, and prints what a user would see.
 //
 // Usage:
-//   dart run bin/dictate_file.dart <file.wav> <parakeet_model_dir> [whisper_model] [--fast] [--prompt=...]
+//   dart run bin/dictate_file.dart <file.wav> <parakeet_model_dir> [whisper_model | medasr:<model_dir>] [--fast] [--prompt=...]
 //       [--medical=words.txt --english=words.txt --phrases=phrases.txt] [--recheck=end]
 //
 // --recheck=end holds every re-check until the recording has finished, as a sign-off pass would.
@@ -62,7 +62,11 @@ Future<void> main(List<String> argv) async {
 
   stdout.writeln('Loading models...');
   final live = await ProcessSpeechEngine.start('parakeet', python: python, server: server, args: ['parakeet', args[1]]);
-  final recheck = await ProcessSpeechEngine.start('whisper', python: python, server: server, args: ['whisper', args.length > 2 ? args[2] : 'large-v3-turbo']);
+  // The re-check engine: a Whisper model name, or "medasr:<model_dir>".
+  final recheckArg = args.length > 2 ? args[2] : 'large-v3-turbo';
+  final recheck = recheckArg.startsWith('medasr:')
+      ? await ProcessSpeechEngine.start('medasr', python: python, server: server, args: ['medasr', recheckArg.substring(7)])
+      : await ProcessSpeechEngine.start('whisper', python: python, server: server, args: ['whisper', recheckArg]);
 
   final clock = Stopwatch()..start();
   String t() => (clock.elapsedMilliseconds / 1000).toStringAsFixed(1).padLeft(6);

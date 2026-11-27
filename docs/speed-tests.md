@@ -78,3 +78,28 @@ engine, or the main engine with Parakeet as the second opinion.
 - **Its tags and garbled words** need handling before text reaches the report.
 
 Not available for download in this speech library, so not tested: Parakeet 1.1B and Canary 1B.
+
+## MedASR as the re-check engine, full controller at microphone speed (27 Nov 2026)
+
+Set-up: Parakeet TDT 0.6B v2 as the fast engine, Google MedASR (sherpa-onnx int8 export) as the
+re-check engine, both on the same 4 CPU cores, no GPU. Audio fed at real speed. Word lists: RadLex
+words and phrases plus general English.
+
+| Clip | Length | Sentences | Fast engine (mean / worst) | Re-check engine (mean / worst) | Wait from pause to re-checked text (mean / worst) |
+|---|---|---|---|---|---|
+| CT cervical spine | 98 s | 5 | 0.36 s / 1.44 s | 0.82 s / 2.07 s | 1.0 s / 2.1 s |
+| CT abdomen | 195 s | 7 | 0.41 s / 1.44 s | 1.39 s / 2.13 s | 1.4 s / 2.1 s |
+
+With Whisper large-v3-turbo as the re-check engine on the same machine the mean wait was 14 s.
+
+What this does and does not show:
+
+- The 1 to 3 second target for re-checked text is met on a plain CPU on these two clips.
+- No accuracy figure yet. The clips have no corrected transcript, so the merged text was only read, not scored.
+- New false "critical" flags: MedASR writes "C4-C5" and Parakeet writes "C4, C5". The merge treats
+  these as a difference in a number. All 7 sentences of the abdomen clip were flagged for review.
+- Side remarks are still transcribed ("Thank you please").
+- MedASR may only be shipped under Google's Health AI Developer Foundations terms; see
+  `medasr-licence-notes.md`. A lawyer has not confirmed this.
+
+How to repeat: `dart run bin/dictate_file.dart <clip.wav> <parakeet_dir> medasr:<medasr_dir> --medical=... --english=... --phrases=...`

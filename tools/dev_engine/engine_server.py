@@ -7,9 +7,10 @@ with one JSON line on stdout:
 
 Usage: engine_server.py parakeet <model_dir>
        engine_server.py whisper <model_name e.g. large-v3-turbo or small.en>
+       engine_server.py medasr <model_dir>   (Google MedASR, sherpa-onnx export; see docs/medasr-licence-notes.md)
 Needs: pip install sherpa-onnx faster-whisper soundfile numpy
 """
-import json, sys, time
+import json, re, sys, time
 import soundfile as sf
 
 kind, model = sys.argv[1], sys.argv[2]
@@ -27,6 +28,20 @@ elif kind == "whisper":
     def run(a, prompt):
         segs, _ = m.transcribe(a, language="en", beam_size=1, initial_prompt=prompt or None, condition_on_previous_text=False)
         return " ".join(s.text.strip() for s in segs)
+elif kind == "medasr":
+    import sherpa_onnx
+    rec = sherpa_onnx.OfflineRecognizer.from_medasr_ctc(model=f"{model}/model.int8.onnx", tokens=f"{model}/tokens.txt", num_threads=4)
+    def run(a, prompt):
+        parts = []
+        for i in range(0, len(a), 25 * 16000):      # the model is fed at most 25 s at a time
+            st = rec.create_stream(); st.accept_waveform(16000, a[i:i + 25 * 16000]); rec.decode_stream(st)
+            parts.append(st.result.text)
+        text = " ".join(parts)
+        # MedASR writes tags such as [FINDINGS] and [unintelligible]. They are dropped here; a later version
+        # could use the section tags.
+        text = re.sub(r"\[[^\]\s]*(?:\s[^\]\s]*){0,2}\]", " ", text)
+        text = re.sub(r"\[\w*", " ", text)
+        return re.sub(r"\s+", " ", text).strip()
 else:
     sys.exit(f"unknown engine kind: {kind}")
 
