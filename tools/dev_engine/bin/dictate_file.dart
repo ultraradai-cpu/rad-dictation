@@ -3,7 +3,7 @@
 //
 // Usage:
 //   dart run bin/dictate_file.dart <file.wav> <parakeet_model_dir> [whisper_model | medasr:<model_dir>] [--fast] [--prompt=...]
-//       [--medical=words.txt --english=words.txt --phrases=phrases.txt] [--recheck=end]
+//       [--medical=words.txt --english=words.txt --phrases=phrases.txt] [--personal=words.jsonl] [--recheck=end]
 //
 // --recheck=end holds every re-check until the recording has finished, as a sign-off pass would.
 //
@@ -56,7 +56,11 @@ Future<void> main(List<String> argv) async {
   }
 
   final medical = words('medical'), english = words('english');
-  final lexicon = medical.isEmpty && english.isEmpty ? null : SetLexicon(medical: medical, ordinary: english, phrases: words('phrases'));
+  final baseLexicon = medical.isEmpty && english.isEmpty ? null : SetLexicon(medical: medical, ordinary: english, phrases: words('phrases'));
+  // --personal=<file>: the user's own word list (a journal file; see personal_words.dart).
+  final personalPath = argv.where((a) => a.startsWith('--personal=')).map((a) => a.substring(11)).firstOrNull;
+  final Lexicon? lexicon =
+      baseLexicon == null || personalPath == null ? baseLexicon : PersonalLexicon(baseLexicon, PersonalWords.open(File(personalPath)));
   final python = Platform.environment['PYTHON'] ?? 'python3';
   final server = File.fromUri(Platform.script.resolve('../engine_server.py')).path;
 

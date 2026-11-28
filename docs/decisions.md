@@ -15,3 +15,19 @@ Decisions that shape the code. Add a dated line when one changes.
 - **Training the small report-checking model is deferred.** The dictation app comes first. Founder's decision, 26 Nov 2026.
 - **A short pause ends a part, a long pause ends a sentence.** The re-check reads whole sentences (parts joined across pauses under 1.8 s, capped at 25 s). Parts that are only noise or hesitation sounds are dropped. (27 Nov 2026)
 - **Phrase heads that are not everyday words expect a known continuation.** A difference after "ligamentum" that completes no known phrase is flagged even if one engine wrote real words. (27 Nov 2026)
+
+## Personal word list (28 Nov 2026)
+
+- Each radiologist has their own word list on top of the shipped vocabulary (`personal_words.dart`).
+  Terms are one word or a phrase.
+- Stored as a journal file: every add and remove is appended and flushed, with the time. A half-written
+  last line is ignored on loading; damage elsewhere is reported.
+- A new term takes effect on the next sentence.
+- A personal word only stops a correct word being flagged as unknown. It never lowers a critical flag,
+  because sides, numbers, units, negations and look-alike pairs are checked before any word list.
+- `unknownWords(text, lexicon)` gives the app the words to offer as "add to my words" once the user
+  has accepted a sentence. Words are only added by the user, never automatically.
+- Not done yet: the file is not encrypted; the list is not yet fed to the speech engines as a hint.
+
+Effect on the two test clips with "thecal" and "hydroureteronephrosis" added: flags 3 -> 2 on the
+cervical spine clip (1 of 5 sentences still needs review), 9 -> 8 on the abdomen clip (6 of 7).
