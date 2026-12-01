@@ -11,6 +11,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'journal.dart';
 import 'lexicon.dart';
 
 /// Thrown when a term cannot be added.
@@ -22,47 +23,44 @@ class PersonalWordError implements Exception {
 }
 
 class PersonalWords {
-  PersonalWords._(this._file, this._clock);
+  PersonalWords._(this._journal, this._clock);
 
   /// A list held in memory only. For tests, and before a file is chosen.
   PersonalWords.inMemory({DateTime Function()? clock})
-      : _file = null,
+      : _journal = null,
         _clock = clock ?? (() => DateTime.now().toUtc());
 
   /// Opens the list stored in [file], creating it if it does not exist. A
   /// half-written last line (the app stopped mid-write) is ignored; damage
-  /// anywhere else throws a [FormatException].
-  static PersonalWords open(File file, {DateTime Function()? clock}) {
-    final list = PersonalWords._(file, clock ?? (() => DateTime.now().toUtc()));
-    if (!file.existsSync()) {
-      file.parent.createSync(recursive: true);
-      file.writeAsStringSync('', flush: true);
+  /// anywhere else throws a [FormatException]. With a [cipher] the file is
+  /// encrypted.
+  static PersonalWords open(File file, {DateTime Function()? clock, LineCipher? cipher}) {
+    final journal = Journal(file, name: 'personal-words', cipher: cipher);
+    final list = PersonalWords._(journal, clock ?? (() => DateTime.now().toUtc()));
+    if (!journal.exists) {
+      journal.create();
       return list;
     }
-    final lines = const LineSplitter().convert(file.readAsStringSync());
-    for (var i = 0; i < lines.length; i++) {
-      if (lines[i].trim().isEmpty) continue;
+    final ops = journal.read((line) {
       try {
-        final j = jsonDecode(lines[i]) as Map<String, Object?>;
-        final term = j['term']! as String;
-        switch (j['op']) {
-          case 'add':
-            list._terms.add(term);
-          case 'remove':
-            list._terms.remove(term);
-          default:
-            throw FormatException('Unknown operation: ${j['op']}');
-        }
-      } on Object {
-        if (i == lines.length - 1) break;
-        throw FormatException('Personal word list ${file.path} is damaged at line ${i + 1}.');
+        final j = jsonDecode(line) as Map<String, Object?>;
+        final op = j['op'], term = j['term'];
+        if ((op != 'add' && op != 'remove') || term is! String) throw const FormatException('Not a word-list entry.');
+        return (op == 'add', term);
+      } on FormatException {
+        rethrow;
+      } on Object catch (e) {
+        throw FormatException('Not a word-list entry: $e');
       }
+    });
+    for (final (isAdd, term) in ops.records) {
+      isAdd ? list._terms.add(term) : list._terms.remove(term);
     }
     list._rebuild();
     return list;
   }
 
-  final File? _file;
+  final Journal? _journal;
   final DateTime Function() _clock;
   final Set<String> _terms = {};
   final Set<String> _words = {};
@@ -103,8 +101,7 @@ class PersonalWords {
       term.toLowerCase().replaceAll(RegExp(r"[^a-z0-9' -]"), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 
   void _write(String op, String term) {
-    _file?.writeAsStringSync('${jsonEncode({'op': op, 'term': term, 'at': _clock().toUtc().toIso8601String()})}\n',
-        mode: FileMode.append, flush: true);
+    _journal?.append(jsonEncode({'op': op, 'term': term, 'at': _clock().toUtc().toIso8601String()}));
   }
 
   void _rebuild() {
