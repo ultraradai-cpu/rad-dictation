@@ -22,10 +22,15 @@ import 'two_pass.dart';
 
 /// One dictated sentence and where it stands.
 class SessionSentence {
-  SessionSentence._(this.number, this.section);
+  SessionSentence._(this.number, this.section, this._controller, this._controllerNumber);
 
-  /// The controller's sentence number, counting from 1.
+  /// The sentence's number in this session, counting from 1.
   final int number;
+
+  // The controller that produced it, and the number it has there.
+  final TwoPassController _controller;
+  final int _controllerNumber;
+  void _markEdited() => _controller.markEdited(_controllerNumber);
   final Section section;
 
   /// Where the sentence sits in its section. Null once the session can no
@@ -70,10 +75,24 @@ class SessionSentence {
 }
 
 class DictationSession {
-  DictationSession({required this.report, required this.controller, this.target = Section.findings});
+  DictationSession({required this.report, required TwoPassController controller, this.target = Section.findings})
+      : _controller = controller;
 
   final Report report;
-  final TwoPassController controller;
+
+  /// The controller of the current recording.
+  TwoPassController get controller => _controller;
+  TwoPassController _controller;
+  var _base = 0;
+
+  /// Starts a new recording in the same report with a fresh [controller].
+  /// Sentence numbers carry on from the last recording. The engines can be
+  /// the same ones; the controller must be new.
+  void startRecording(TwoPassController controller) {
+    _controller = controller;
+    _base = _sentences.keys.fold(0, (a, b) => a > b ? a : b);
+    _liveText = '';
+  }
 
   /// The section new sentences go into. A sentence stays in the section it
   /// started in.
@@ -111,8 +130,9 @@ class DictationSession {
   /// Runs dictation over [source] until it ends and the last sentence has
   /// been re-checked.
   Future<void> run(AudioSource source) async {
-    await for (final u in controller.run(source)) {
-      handle(u);
+    final from = _controller;
+    await for (final u in from.run(source)) {
+      if (identical(from, _controller)) handle(u);
     }
     _liveText = '';
     onChange?.call();
@@ -126,11 +146,11 @@ class DictationSession {
       case SentenceHeard():
         _liveText = '';
         if (report.isSigned) break;
-        final s = _sentences.putIfAbsent(u.sentence, () => SessionSentence._(u.sentence, target));
+        final s = _sentence(u.sentence);
         if (s._userEdited || s._rechecked) break;
         _write(s, formatDictation(u.text).text, Source.voice);
       case SentenceRechecked():
-        final s = _sentences.putIfAbsent(u.sentence, () => SessionSentence._(u.sentence, target));
+        final s = _sentence(u.sentence);
         final better = formatDictation(u.text).text;
         s._rechecked = true;
         s._flags = u.merged?.flags ??
@@ -154,6 +174,9 @@ class DictationSession {
     onChange?.call();
   }
 
+  SessionSentence _sentence(int controllerNumber) => _sentences.putIfAbsent(
+      controllerNumber + _base, () => SessionSentence._(controllerNumber + _base, target, _controller, controllerNumber));
+
   /// A change typed by the user. Use this instead of [Report.edit] so the
   /// session knows which sentences were touched.
   void userEdit(Section section, int offset, int deleteCount, String insert) {
@@ -171,7 +194,7 @@ class DictationSession {
         // The change touches the sentence: it is the user's now.
         s._offset = null;
         s._userEdited = true;
-        controller.markEdited(s.number);
+        s._markEdited();
       }
     }
     onChange?.call();
@@ -188,7 +211,7 @@ class DictationSession {
       s._offset = null;
       if (!s._rechecked) {
         s._userEdited = true;
-        controller.markEdited(s.number);
+        s._markEdited();
       }
     }
     onChange?.call();

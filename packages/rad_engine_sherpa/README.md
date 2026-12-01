@@ -1,18 +1,13 @@
 # rad_engine_sherpa
 
-Placeholder. Nothing is implemented here yet.
+Speech engines for `rad_core` that run on the user's computer with sherpa-onnx.
 
-This package will hold the product's real speech engines: classes that implement `SpeechEngine` from `rad_core`
-using the `sherpa_onnx` library, so Parakeet and Whisper run fully on the device.
+- `SherpaModelKind.parakeetTdt`: NVIDIA Parakeet TDT 0.6B v2, int8. Draft text while speaking.
+- `SherpaModelKind.medAsrCtc`: Google MedASR, int8. Re-check at each pause. May only be shipped
+  under Google's Health AI Developer Foundations terms (see `docs/medasr-licence-notes.md`).
 
-It is separate from `rad_core` because `sherpa_onnx` requires the Flutter SDK, while `rad_core` is plain Dart and
-is tested without Flutter. It has to be written and tested on a machine with Flutter installed (the Windows PC),
-with a microphone.
+Each engine runs in its own isolate. This package needs Flutter because sherpa-onnx ships its
+native libraries as Flutter plugins; `rad_core` stays pure Dart.
 
-Until then, `tools/dev_engine` drives the same models through Python for testing with recorded audio.
-
-To do:
-- `ParakeetEngine` and `WhisperEngine` implementing `SpeechEngine`.
-- Check whether the sherpa-onnx Whisper engine accepts a vocabulary prompt; if not, find another way to pass
-  radiology terms.
-- Measure speed on the target PC, on CPU and on the graphics card.
+The unit tests here do not load a model. Loading real models is tested by the app's integration
+test (`apps/rad_dictation/integration_test`).

@@ -1,0 +1,141 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:rad_checks/rad_checks.dart';
+import 'package:rad_core/rad_core.dart';
+import 'package:rad_engine_sherpa/rad_engine_sherpa.dart';
+
+import 'models.dart';
+
+/// Keeps the key that encrypts reports. The real one uses the operating
+/// system's protected storage (Windows Credential Manager).
+abstract interface class KeyStore {
+  Future<Uint8List> journalKey();
+}
+
+class SecureKeyStore implements KeyStore {
+  static const _name = 'rad_dictation.journal_key.v1';
+  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+
+  @override
+  Future<Uint8List> journalKey() async {
+    final stored = await _storage.read(key: _name);
+    if (stored != null) return base64.decode(stored);
+    final key = AesGcmLineCipher.newKey();
+    await _storage.write(key: _name, value: base64.encode(key));
+    return key;
+  }
+}
+
+/// A fixed key, for tests only.
+class FixedKeyStore implements KeyStore {
+  FixedKeyStore(this.key);
+  final Uint8List key;
+  @override
+  Future<Uint8List> journalKey() async => key;
+}
+
+/// The two loaded speech engines.
+class Engines {
+  Engines(this.fast, this.recheck);
+  final SpeechEngine fast;
+  final SpeechEngine recheck;
+}
+
+/// Everything the screens share: storage, word lists, templates, models.
+class AppServices {
+  AppServices._({
+    required this.dataDirectory,
+    required this.store,
+    required this.words,
+    required this.lexicon,
+    required this.templates,
+    required this.models,
+    required this.checkVocabulary,
+    this.engineLoader,
+  });
+
+  final Directory dataDirectory;
+  final ReportStore store;
+  final PersonalWords words;
+  final Lexicon lexicon;
+  final List<ReportTemplate> templates;
+  final ModelManager models;
+  final CheckVocabulary checkVocabulary;
+  /// Replaces the real model loading. For tests.
+  final Future<Engines> Function()? engineLoader;
+  Future<Engines>? _engines;
+
+  static Future<AppServices> start({KeyStore? keyStore, Directory? dataDirectory, Future<Engines> Function()? engineLoader}) async {
+    final dir = dataDirectory ?? Directory(p.join((await getApplicationSupportDirectory()).path, 'data'));
+    dir.createSync(recursive: true);
+    final cipher = AesGcmLineCipher(await (keyStore ?? SecureKeyStore()).journalKey());
+
+    Future<Set<String>> list(String name) async =>
+        const LineSplitter().convert(await rootBundle.loadString('assets/lexicon/$name')).map((l) => l.trim().toLowerCase()).where((l) => l.isNotEmpty).toSet();
+    final base = SetLexicon(medical: await list('medical.txt'), ordinary: await list('english.txt'), phrases: await list('phrases.txt'));
+    final words = PersonalWords.open(File(p.join(dir.path, 'my_words.journal')), cipher: cipher);
+
+    final starter = jsonDecode(await rootBundle.loadString('assets/templates/starter.json')) as Map<String, Object?>;
+    final templates = [
+      for (final t in starter['templates']! as List) ReportTemplate.fromJson((t as Map).cast<String, Object?>()),
+    ];
+
+    return AppServices._(
+      dataDirectory: dir,
+      store: ReportStore(Directory(p.join(dir.path, 'reports')), cipher: cipher),
+      words: words,
+      lexicon: PersonalLexicon(base, words),
+      templates: templates,
+      models: ModelManager(Directory(p.join(dir.path, 'models'))),
+      checkVocabulary: CheckVocabulary.empty(),
+      engineLoader: engineLoader,
+    );
+  }
+
+  /// Loads the speech models the first time, then returns the same engines.
+  /// A failed load is not remembered, so it can be tried again.
+  Future<Engines> engines() {
+    final loading = _engines ??= (engineLoader ?? _loadEngines)();
+    return loading.catchError((Object e) {
+      _engines = null;
+      throw e;
+    });
+  }
+
+  Future<Engines> _loadEngines() async {
+    // Half the processor for each engine, at least one thread each.
+    final threads = (Platform.numberOfProcessors ~/ 2).clamp(1, 4);
+    final fast = await SherpaSpeechEngine.start(models.model(fastModel), threads: threads, name: 'fast');
+    try {
+      final recheck = await SherpaSpeechEngine.start(models.model(recheckModel), threads: threads, name: 're-check');
+      return Engines(fast, recheck);
+    } on Object {
+      fast.close();
+      rethrow;
+    }
+  }
+
+  /// A new report id from the time, e.g. `r-20261201-101502`.
+  String newReportId([DateTime? now]) {
+    final t = now ?? DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final base = 'r-${t.year}${two(t.month)}${two(t.day)}-${two(t.hour)}${two(t.minute)}${two(t.second)}';
+    var id = base;
+    for (var i = 2; store.exists(id); i++) {
+      id = '$base-$i';
+    }
+    return id;
+  }
+
+  /// Where exported files are written.
+  Future<Directory> exportDirectory() async {
+    final docs = await getApplicationDocumentsDirectory();
+    return Directory(p.join(docs.path, 'Rad Dictation'))..createSync(recursive: true);
+  }
+}

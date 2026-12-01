@@ -1,6 +1,6 @@
 name: rad_engine_sherpa
-description: On-device speech engines for rad_core built on sherpa-onnx (Parakeet, Whisper). Placeholder - not implemented yet.
-version: 0.0.1
+description: On-device speech engines for rad_core, built on sherpa-onnx (Parakeet for draft text, MedASR for the re-check).
+version: 0.1.0
 publish_to: none
 
 environment:
@@ -12,7 +12,9 @@ dependencies:
     sdk: flutter
   rad_core:
     path: ../rad_core
-  sherpa_onnx: ^1.12.0
+  sherpa_onnx: ^2.0.3
 
 dev_dependencies:
-  lints: ^5.0.0
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

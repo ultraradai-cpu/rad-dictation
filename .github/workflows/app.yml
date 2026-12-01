@@ -1,0 +1,55 @@
+name: app
+on:
+  push:
+    paths: ["apps/**", "packages/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - name: Report checks package
+        working-directory: packages/rad_checks
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart test
+      - name: Speech engine package
+        working-directory: packages/rad_engine_sherpa
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: App
+        working-directory: apps/rad_dictation
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+      - name: Build the Windows app
+        working-directory: apps/rad_dictation
+        run: |
+          flutter pub get
+          flutter build windows --release
+      - name: Pack
+        shell: pwsh
+        run: Compress-Archive -Path apps/rad_dictation/build/windows/x64/runner/Release/* -DestinationPath rad-dictation-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rad-dictation-windows
+          path: rad-dictation-windows.zip
+          retention-days: 30

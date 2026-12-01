@@ -1,0 +1,114 @@
+{
+ "note": "Starter templates. Each radiologist must read and correct these before using them on patients.",
+ "templates": [
+  {
+   "id": "usg-abdomen-pelvis",
+   "name": "USG abdomen and pelvis, normal",
+   "modality": "USG",
+   "sections": {
+    "findings": "Liver is normal in size and echotexture. No focal lesion is seen. Intrahepatic biliary radicles are not dilated. Portal vein is normal in calibre.\nGall bladder is well distended with normal wall thickness. No calculus is seen. Common bile duct is normal in calibre.\nPancreas is normal in size and echotexture, as far as visualised.\nSpleen is normal in size and echotexture.\nBoth kidneys are normal in size, shape and echotexture. Corticomedullary differentiation is maintained. No calculus or hydronephrosis is seen on either side.\nUrinary bladder is well distended with normal wall thickness. No calculus or mass is seen.\nNo free fluid is seen in the abdomen or pelvis.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "Real-time ultrasound of the abdomen and pelvis was performed."
+   }
+  },
+  {
+   "id": "usg-kub",
+   "name": "USG KUB, normal",
+   "modality": "USG",
+   "sections": {
+    "findings": "Right kidney is normal in size, shape and echotexture. Corticomedullary differentiation is maintained. No calculus or hydronephrosis is seen.\nLeft kidney is normal in size, shape and echotexture. Corticomedullary differentiation is maintained. No calculus or hydronephrosis is seen.\nUreters are not dilated.\nUrinary bladder is well distended with normal wall thickness. No calculus or mass is seen.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "Real-time ultrasound of the kidneys, ureters and urinary bladder was performed."
+   }
+  },
+  {
+   "id": "usg-thyroid",
+   "name": "USG thyroid, normal",
+   "modality": "USG",
+   "sections": {
+    "findings": "Both lobes of the thyroid and the isthmus are normal in size and echotexture. No focal nodule is seen. Vascularity is normal on colour Doppler.\nNo significant cervical lymphadenopathy is seen.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "High-resolution ultrasound of the neck was performed."
+   }
+  },
+  {
+   "id": "xr-chest-pa",
+   "name": "Chest X-ray PA, normal",
+   "modality": "X-ray",
+   "sections": {
+    "findings": "Both lung fields are clear.\nCardiac size and configuration are normal.\nBoth hila are normal.\nBoth costophrenic angles are clear.\nBoth domes of the diaphragm are normal in position and contour.\nVisualised bones and soft tissues are normal.",
+    "impression": "No significant abnormality is seen."
+   }
+  },
+  {
+   "id": "ct-brain-plain",
+   "name": "CT brain plain, normal",
+   "modality": "CT",
+   "sections": {
+    "findings": "Cerebral parenchyma shows normal attenuation. Grey-white matter differentiation is maintained.\nNo acute intracranial haemorrhage, infarct or mass lesion is seen.\nVentricular system and basal cisterns are normal. No midline shift is seen.\nBrainstem and cerebellum are normal.\nVisualised paranasal sinuses and mastoid air cells are clear.\nCalvarium is intact.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "Non-contrast CT of the brain was performed with axial sections."
+   }
+  },
+  {
+   "id": "ct-kub-plain",
+   "name": "CT KUB plain, normal",
+   "modality": "CT",
+   "sections": {
+    "findings": "Both kidneys are normal in size, shape and position. No calculus or hydronephrosis is seen on either side. No perinephric fat stranding is seen.\nBoth ureters are normal in course and calibre. No ureteric calculus is seen.\nUrinary bladder is well distended with normal wall thickness. No calculus is seen.\nVisualised liver, gall bladder, pancreas, spleen and adrenal glands show no gross abnormality on this non-contrast study.\nNo free fluid is seen.",
+    "impression": "No urolithiasis or obstructive uropathy is seen.",
+    "technique": "Non-contrast CT of the kidneys, ureters and urinary bladder was performed."
+   }
+  },
+  {
+   "id": "ct-abdomen-contrast",
+   "name": "CECT abdomen and pelvis, normal",
+   "modality": "CT",
+   "sections": {
+    "findings": "Liver is normal in size and attenuation. No focal lesion is seen. Intrahepatic biliary radicles are not dilated. Portal and hepatic veins are patent.\nGall bladder is well distended. No radiodense calculus is seen.\nPancreas is normal in size and enhancement. Main pancreatic duct is not dilated.\nSpleen is normal in size and attenuation.\nBoth adrenal glands are normal.\nBoth kidneys are normal in size and show normal enhancement and excretion. No calculus or hydronephrosis is seen.\nStomach and bowel loops are normal in calibre and wall thickness.\nUrinary bladder is normal.\nNo significant lymphadenopathy is seen. No free fluid is seen.\nVisualised bones are normal.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "Contrast-enhanced CT of the abdomen and pelvis was performed after oral and intravenous contrast."
+   }
+  },
+  {
+   "id": "hrct-chest",
+   "name": "HRCT chest, normal",
+   "modality": "CT",
+   "sections": {
+    "findings": "Both lungs show normal attenuation. No focal consolidation, ground-glass opacity, nodule or mass is seen.\nNo interstitial thickening, honeycombing or bronchiectasis is seen.\nTrachea and main bronchi are normal.\nNo pleural effusion or pneumothorax is seen.\nNo significant mediastinal or hilar lymphadenopathy is seen. Heart and great vessels are normal in size.\nVisualised bones are normal.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "High-resolution CT of the chest was performed."
+   }
+  },
+  {
+   "id": "mri-brain-plain",
+   "name": "MRI brain plain, normal",
+   "modality": "MRI",
+   "sections": {
+    "findings": "Cerebral parenchyma shows normal signal intensity. Grey-white matter differentiation is maintained.\nNo area of restricted diffusion is seen. No intracranial haemorrhage or mass lesion is seen.\nVentricular system and basal cisterns are normal. No midline shift is seen.\nBrainstem and cerebellum are normal. Sellar and parasellar regions are normal.\nMajor intracranial flow voids are maintained.\nVisualised paranasal sinuses and mastoid air cells are clear.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "Multiplanar multisequence MRI of the brain was performed."
+   }
+  },
+  {
+   "id": "mri-lumbar-spine",
+   "name": "MRI lumbar spine, normal",
+   "modality": "MRI",
+   "sections": {
+    "findings": "Lumbar lordosis is maintained. Vertebral body heights, alignment and marrow signal are normal.\nIntervertebral discs show normal height and signal. No disc bulge or herniation is seen at any level.\nSpinal canal and neural foramina are adequate at all levels.\nConus medullaris ends at a normal level and shows normal signal. Cauda equina nerve roots are normal.\nFacet joints and ligamentum flavum are normal.\nPre- and paravertebral soft tissues are normal.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "Multiplanar multisequence MRI of the lumbosacral spine was performed."
+   }
+  },
+  {
+   "id": "ct-cervical-spine",
+   "name": "CT cervical spine, normal",
+   "modality": "CT",
+   "sections": {
+    "findings": "Cervical lordosis is maintained. Vertebral body heights and alignment are normal.\nNo fracture or dislocation is seen. No lytic or sclerotic lesion is seen.\nIntervertebral disc spaces are maintained.\nAtlantoaxial and atlanto-occipital articulations are normal.\nFacet joints are normal. Bony spinal canal and neural foramina are adequate.\nPre- and paravertebral soft tissues are normal.",
+    "impression": "No significant abnormality is seen.",
+    "technique": "Non-contrast CT of the cervical spine was performed with multiplanar reconstructions."
+   }
+  }
+ ]
+}
