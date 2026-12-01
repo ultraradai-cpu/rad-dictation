@@ -8,6 +8,7 @@ import 'package:rad_core/rad_core.dart';
 import 'package:rad_dictation/src/home_page.dart';
 import 'package:rad_dictation/src/report_page.dart';
 import 'package:rad_dictation/src/services.dart';
+import 'package:rad_dictation/src/theme.dart';
 
 class ScriptedEngine implements SpeechEngine {
   ScriptedEngine(this.name, this.text);
@@ -54,6 +55,7 @@ void main() {
 
   Future<void> openReport(WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp(
+      theme: radTheme(dark: true),
       home: ReportPage(services: services, reportId: 'r-test', create: true, audioSource: () => MemoryAudioSource(oneSentence())),
     ));
   }
@@ -71,7 +73,7 @@ void main() {
   testWidgets('the home page lists reports and says when models are missing', (tester) async {
     await start(tester);
     services.store.create('r-20261201-101502');
-    await tester.pumpWidget(MaterialApp(home: HomePage(services: services)));
+    await tester.pumpWidget(MaterialApp(theme: radTheme(dark: false), home: HomePage(services: services)));
     expect(find.text('1 Dec 2026, 10:15'), findsOneWidget);
     expect(find.textContaining('speech models are not installed'), findsOneWidget);
   });
@@ -93,18 +95,23 @@ void main() {
     await openReport(tester);
     await dictate(tester);
     expect(field(tester, 'findings'), 'Calculus in the left kidney.');
-    expect(find.text('To look at: 1'), findsOneWidget);
-    expect(find.textContaining('CHECK'), findsOneWidget);
-    await tester.tap(find.text('Looked at'));
+    expect(find.text('1 open'), findsOneWidget);
+    expect(find.text('SIDE, NUMBER OR NEGATION'), findsOneWidget);
+    expect(find.text('The other engine heard "right".'), findsOneWidget);
+    // The doubtful word is marked in the report text itself.
+    final controller = tester.widget<TextField>(find.byKey(const Key('section-findings'))).controller! as MarkedTextController;
+    expect(controller.marks.single.kind, 'critical');
+    expect(controller.text.substring(controller.marks.single.start, controller.marks.single.end), 'left');
+    await tester.tap(find.text('Correct as written'));
     await tester.pump();
-    expect(find.text('To look at: nothing'), findsOneWidget);
+    expect(find.text('nothing open'), findsOneWidget);
+    expect(controller.marks, isEmpty);
   });
 
   testWidgets('dictation goes into the chosen section and a second recording carries on', (tester) async {
     await start(tester, fast: 'no fracture', recheck: 'No fracture.');
     await openReport(tester);
-    await tester.tap(find.widgetWithText(SegmentedButton<Section>, 'Impression'));
-    await tester.tap(find.text('Impression').last);
+    await tester.tap(find.text('IMPRESSION'));
     await tester.pump();
     await dictate(tester);
     await dictate(tester);
@@ -121,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(field(tester, 'findings'), contains('Both lung fields are clear.'));
     expect(field(tester, 'impression'), 'No significant abnormality is seen.');
-    await tester.tap(find.byTooltip('Undo'));
+    await tester.tap(find.text('Undo'));
     await tester.pump();
     expect(field(tester, 'impression'), '');
   });
@@ -131,9 +138,6 @@ void main() {
     await openReport(tester);
     await tester.enterText(find.byKey(const Key('section-findings')), 'A calculus measuring 8 mm is seen in the right kidney. Left kidney is normal.');
     await tester.enterText(find.byKey(const Key('section-impression')), 'Left renal calculus.');
-    await tester.tap(find.text('Check'));
-    await tester.pump();
-    expect(find.textContaining('checks found nothing'), findsNothing);
     await tester.tap(find.byKey(const Key('sign')));
     await tester.pumpAndSettle();
     expect(find.textContaining('report checks raised'), findsOneWidget);
@@ -142,5 +146,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('signed by Dr Test'), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(const Key('section-findings'))).readOnly, isTrue);
+  });
+
+  testWidgets('"Use the other" swaps in the other engine\'s word', (tester) async {
+    await start(tester, fast: 'calculus in the right kidney', recheck: 'Calculus in the left kidney.');
+    await openReport(tester);
+    await dictate(tester);
+    await tester.tap(find.text('Use the other'));
+    await tester.pump();
+    expect(field(tester, 'findings'), 'Calculus in the right kidney.');
+    expect(find.text('nothing open'), findsOneWidget);
+  });
+
+  testWidgets('a typed correction is offered, remembered, and applied to later dictation', (tester) async {
+    await start(tester, fast: 'posterior enclave osteophytes', recheck: 'Posterior enclave osteophytes.');
+    await openReport(tester);
+    await dictate(tester);
+    expect(field(tester, 'findings'), 'Posterior enclave osteophytes.');
+    await tester.enterText(find.byKey(const Key('section-findings')), 'Posterior endplate osteophytes.');
+    tester.state<ReportPageState>(find.byType(ReportPage)).endTypingBurst();
+    await tester.pump();
+    expect(find.text('"enclave" → "endplate"'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('always-correct')));
+    await tester.pump();
+    expect(services.corrections.all, [const Correction('enclave', 'endplate')]);
+    // The same mishearing again is now corrected without asking.
+    await dictate(tester);
+    expect(field(tester, 'findings'), 'Posterior endplate osteophytes. Posterior endplate osteophytes.');
+    await tester.pump(const Duration(seconds: 5)); // let the confirmation message go
+  });
+
+  testWidgets('a correction of a side is offered for information only and never remembered', (tester) async {
+    await start(tester);
+    await openReport(tester);
+    await tester.enterText(find.byKey(const Key('section-findings')), 'Calculus in the right kidney.');
+    tester.state<ReportPageState>(find.byType(ReportPage)).endTypingBurst();
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('section-findings')), 'Calculus in the left kidney.');
+    tester.state<ReportPageState>(find.byType(ReportPage)).endTypingBurst();
+    await tester.pump();
+    expect(find.byKey(const Key('correction-offer')), findsOneWidget);
+    expect(find.byKey(const Key('always-correct')), findsNothing);
+    expect(find.textContaining('never corrected automatically'), findsOneWidget);
+  });
+
+  testWidgets('dictating with a word selected replaces that word', (tester) async {
+    await start(tester, fast: 'endplate', recheck: 'Endplate.');
+    await openReport(tester);
+    await tester.enterText(find.byKey(const Key('section-findings')), 'Posterior enclave osteophytes are seen.');
+    await tester.tap(find.byKey(const Key('section-findings')));
+    await tester.pump();
+    final controller = tester.widget<TextField>(find.byKey(const Key('section-findings'))).controller!;
+    controller.selection = const TextSelection(baseOffset: 10, extentOffset: 17); // "enclave"
+    await tester.pump();
+    await dictate(tester);
+    expect(field(tester, 'findings'), 'Posterior endplate osteophytes are seen.');
+    expect(find.text('"enclave" → "endplate"'), findsOneWidget);
+  });
+
+  testWidgets('the screen can be switched between dark and light, and the choice is kept', (tester) async {
+    await start(tester);
+    await openReport(tester);
+    expect(services.settings.dark.value, isTrue);
+    await tester.tap(find.text('Light'));
+    await tester.pump();
+    expect(services.settings.dark.value, isFalse);
+    expect(AppSettings(File('${dir.path}/settings.json')).dark.value, isFalse);
   });
 }

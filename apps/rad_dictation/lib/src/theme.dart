@@ -1,0 +1,114 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Colours the screens need beyond the Material scheme.
+class RadColors extends ThemeExtension<RadColors> {
+  const RadColors({
+    required this.ground,
+    required this.panel,
+    required this.bar,
+    required this.card,
+    required this.line,
+    required this.muted,
+    required this.critical,
+    required this.criticalFill,
+    required this.review,
+    required this.reviewFill,
+    required this.ok,
+    required this.soft,
+    required this.page,
+    required this.stop,
+  });
+
+  final Color ground, panel, bar, card, line, muted, critical, criticalFill, review, reviewFill, ok, soft, stop;
+
+  /// The colour of the sheet the report sits on; null means no sheet (dark).
+  final Color? page;
+
+  static const dark = RadColors(
+    ground: Color(0xFF0E1216),
+    panel: Color(0xFF12171C),
+    bar: Color(0xFF151A20),
+    card: Color(0xFF1A2027),
+    line: Color(0xFF262D36),
+    muted: Color(0xFFA7B1BC),
+    critical: Color(0xFFFF8A66),
+    criticalFill: Color(0xFF40261F),
+    review: Color(0xFFF0B84A),
+    reviewFill: Color(0xFF3B3320),
+    ok: Color(0xFF8FD19E),
+    soft: Color(0xFF263040),
+    page: null,
+    stop: Color(0xFFFF5D5D),
+  );
+
+  static const light = RadColors(
+    ground: Color(0xFFE9ECEF),
+    panel: Color(0xFFF6F7F9),
+    bar: Color(0xFFFFFFFF),
+    card: Color(0xFFFFFFFF),
+    line: Color(0xFFD5DAE0),
+    muted: Color(0xFF55616E),
+    critical: Color(0xFFB23A12),
+    criticalFill: Color(0xFFFFE1D6),
+    review: Color(0xFF8A5A00),
+    reviewFill: Color(0xFFFFF1CF),
+    ok: Color(0xFF1C6B34),
+    soft: Color(0xFFE3E8EE),
+    page: Color(0xFFFFFFFF),
+    stop: Color(0xFFC62828),
+  );
+
+  @override
+  RadColors copyWith() => this;
+  @override
+  RadColors lerp(ThemeExtension<RadColors>? other, double t) => t < 0.5 ? this : (other as RadColors? ?? this);
+}
+
+extension RadTheme on BuildContext {
+  RadColors get rad => Theme.of(this).extension<RadColors>()!;
+}
+
+ThemeData radTheme({required bool dark}) {
+  final c = dark ? RadColors.dark : RadColors.light;
+  final text = dark ? const Color(0xFFE7EAEE) : const Color(0xFF16202B);
+  final accent = dark ? const Color(0xFF4C9AFF) : const Color(0xFF0B5CAD);
+  final scheme = ColorScheme.fromSeed(seedColor: accent, brightness: dark ? Brightness.dark : Brightness.light).copyWith(
+    primary: accent,
+    onPrimary: dark ? const Color(0xFF06121F) : Colors.white,
+    surface: c.ground,
+    onSurface: text,
+    onSurfaceVariant: c.muted,
+    outline: dark ? const Color(0xFF3A434E) : const Color(0xFFB6BEC8),
+    outlineVariant: c.line,
+    error: c.critical,
+    surfaceContainerHighest: c.bar,
+  );
+  return ThemeData(
+    colorScheme: scheme,
+    useMaterial3: true,
+    scaffoldBackgroundColor: c.ground,
+    visualDensity: VisualDensity.standard,
+    extensions: [c],
+    appBarTheme: AppBarTheme(backgroundColor: c.bar, foregroundColor: text, elevation: 0, scrolledUnderElevation: 0),
+    cardTheme: CardThemeData(
+      color: c.card,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: c.line)),
+    ),
+    dividerTheme: DividerThemeData(color: c.line, thickness: 1, space: 1),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(minimumSize: const Size(44, 44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(44, 44),
+        foregroundColor: text,
+        side: BorderSide(color: scheme.outline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(minimumSize: const Size(44, 44))),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  );
+}

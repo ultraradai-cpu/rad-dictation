@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
@@ -57,6 +58,7 @@ class AppSettings {
       final j = jsonDecode(_file.readAsStringSync()) as Map<String, Object?>;
       final id = j['microphoneId'], label = j['microphoneLabel'];
       if (id is String && id.isNotEmpty) _microphone = InputDevice(id: id, label: label is String ? label : id);
+      if (j['dark'] is bool) dark.value = j['dark']! as bool;
     } on Object {
       // A damaged settings file only loses the choices; the defaults apply.
     }
@@ -69,7 +71,22 @@ class AppSettings {
   InputDevice? get microphone => _microphone;
   set microphone(InputDevice? device) {
     _microphone = device;
-    _file.writeAsStringSync(jsonEncode({if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}), flush: true);
+    _save();
+  }
+
+  /// Dark screen (for a dim reporting room) or light. Dark to begin with.
+  final ValueNotifier<bool> dark = ValueNotifier(true);
+  void setDark(bool value) {
+    dark.value = value;
+    _save();
+  }
+
+  void _save() {
+    final device = _microphone;
+    _file.writeAsStringSync(
+      jsonEncode({'dark': dark.value, if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
+      flush: true,
+    );
   }
 }
 
@@ -79,6 +96,7 @@ class AppServices {
     required this.dataDirectory,
     required this.store,
     required this.words,
+    required this.corrections,
     required this.lexicon,
     required this.templates,
     required this.models,
@@ -90,6 +108,7 @@ class AppServices {
   final Directory dataDirectory;
   final ReportStore store;
   final PersonalWords words;
+  final Corrections corrections;
   final Lexicon lexicon;
   final List<ReportTemplate> templates;
   final ModelManager models;
@@ -118,6 +137,7 @@ class AppServices {
       dataDirectory: dir,
       store: ReportStore(Directory(p.join(dir.path, 'reports')), cipher: cipher),
       words: words,
+      corrections: Corrections.open(File(p.join(dir.path, 'my_corrections.journal')), cipher: cipher),
       lexicon: PersonalLexicon(base, words),
       templates: templates,
       models: ModelManager(Directory(p.join(dir.path, 'models'))),
