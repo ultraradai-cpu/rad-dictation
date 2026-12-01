@@ -2,6 +2,7 @@
 library;
 
 export 'src/audio.dart';
+export 'src/corrections.dart';
 export 'src/export.dart';
 export 'src/formatter.dart';
 export 'src/journal.dart';

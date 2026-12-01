@@ -15,6 +15,7 @@
 library;
 
 import 'audio.dart';
+import 'corrections.dart';
 import 'formatter.dart';
 import 'merge.dart';
 import 'report.dart';
@@ -46,6 +47,13 @@ class SessionSentence {
   String get text => _text;
   String _text = '';
 
+  /// Remembered corrections that were applied to this sentence.
+  List<Correction> get autoCorrected => _autoCorrected;
+  List<Correction> _autoCorrected = const [];
+
+  // True when the sentence was spoken at the cursor or over a selection.
+  bool _inline = false;
+
   bool get rechecked => _rechecked;
   bool _rechecked = false;
 
@@ -75,8 +83,21 @@ class SessionSentence {
 }
 
 class DictationSession {
-  DictationSession({required this.report, required TwoPassController controller, this.target = Section.findings})
+  DictationSession({required this.report, required TwoPassController controller, this.target = Section.findings, this.corrections})
       : _controller = controller;
+
+  /// Corrections the user asked the app to remember. Applied to every
+  /// dictated sentence before it is written.
+  final Corrections? corrections;
+
+  String _corrected(SessionSentence s, String text) {
+    final c = corrections;
+    if (c == null) return text;
+    final r = c.apply(text);
+    s._autoCorrected = r.used;
+    return r.text;
+  }
+
 
   final Report report;
 
@@ -148,10 +169,10 @@ class DictationSession {
         if (report.isSigned) break;
         final s = _sentence(u.sentence);
         if (s._userEdited || s._rechecked) break;
-        _write(s, formatDictation(u.text).text, Source.voice);
+        _write(s, _corrected(s, formatDictation(u.text).text), Source.voice);
       case SentenceRechecked():
         final s = _sentence(u.sentence);
-        final better = formatDictation(u.text).text;
+        final better = _corrected(s, formatDictation(u.text).text);
         s._rechecked = true;
         s._flags = u.merged?.flags ??
             [
@@ -177,11 +198,39 @@ class DictationSession {
   SessionSentence _sentence(int controllerNumber) => _sentences.putIfAbsent(
       controllerNumber + _base, () => SessionSentence._(controllerNumber + _base, target, _controller, controllerNumber));
 
+  ({Section section, int offset, int length})? _insertion;
+
+  /// Where the next dictated sentence goes: it replaces [length] characters
+  /// at [offset] in [section] (length 0 = insert at the cursor). Sentences
+  /// after it follow on from there. Also makes [section] the target.
+  void dictateAt(Section section, int offset, int length) {
+    final size = report.text(section).length;
+    final at = offset.clamp(0, size), len = length.clamp(0, size - at);
+    _insertion = (section: section, offset: at, length: len);
+    target = section;
+  }
+
+  /// Back to the default: new sentences go to the end of [target].
+  void dictateAtEnd() => _insertion = null;
+
+  /// The text that a dictated sentence replaced when it was spoken over a
+  /// selection, with the sentence, newest last. The app uses this to offer
+  /// "always correct X to Y".
+  final List<({String replaced, SessionSentence sentence})> spokenOver = [];
+
   /// A change typed by the user. Use this instead of [Report.edit] so the
   /// session knows which sentences were touched.
   void userEdit(Section section, int offset, int deleteCount, String insert) {
     report.edit(section, offset, deleteCount, insert, source: Source.keyboard);
     final end = offset + deleteCount, delta = insert.length - deleteCount;
+    final ins = _insertion;
+    if (ins != null && ins.section == section) {
+      if (end <= ins.offset) {
+        _insertion = (section: section, offset: ins.offset + delta, length: ins.length);
+      } else if (offset < ins.offset + ins.length || offset == ins.offset) {
+        _insertion = (section: section, offset: offset + insert.length, length: 0);
+      }
+    }
     for (final s in _sentences.values) {
       final at = s._offset;
       if (s.section != section || at == null) continue;
@@ -241,13 +290,40 @@ class DictationSession {
   }
 
   void _write(SessionSentence s, String text, Source source) {
-    final current = report.text(s.section);
-    if (s._offset == null && s._text.isEmpty && s._length == 0) s._offset = current.length;
+    var current = report.text(s.section);
+    final fresh = s._offset == null && s._text.isEmpty && s._length == 0;
+    final ins = _insertion;
+    final placed = fresh && ins != null && ins.section == s.section && ins.offset + ins.length <= current.length;
+    if (fresh) {
+      s._offset = placed ? ins.offset : current.length;
+      if (placed) {
+        // Spoken at the cursor or over a selection. Sentences the selection
+        // cuts into are the user's from now on.
+        s._length = ins.length;
+        s._inline = true;
+        final from = ins.offset, to = ins.offset + ins.length;
+        for (final other in _sentences.values) {
+          final o = other._offset;
+          if (other == s || other.section != s.section || o == null) continue;
+          if (from < o + other._length && to > o || (ins.length == 0 && from > o && from < o + other._length)) {
+            other._offset = null;
+            other._userEdited = true;
+            other._markEdited();
+          }
+        }
+        if (ins.length > 0) spokenOver.add((replaced: current.substring(from, to), sentence: s));
+      }
+    }
     final at = s._offset;
     if (at == null) return;
     final before = at == 0 ? '' : current[at - 1];
-    final joiner = text.isEmpty || at == 0 || before == '\n' || before == ' ' ? '' : ' ';
-    final insert = '$joiner$text';
+    final afterAt = at + s._length;
+    final after = afterAt < current.length ? current[afterAt] : '';
+    var body = text;
+    if (s._inline && body.isNotEmpty) body = fitInline(body, before: current.substring(0, at), after: current.substring(afterAt));
+    final joiner = body.isEmpty || at == 0 || before == '\n' || before == ' ' ? '' : ' ';
+    final tail = s._inline && body.isNotEmpty && after.isNotEmpty && RegExp(r'[A-Za-z0-9(]').hasMatch(after) ? ' ' : '';
+    final insert = '$joiner$body$tail';
     if (insert == current.substring(at, at + s._length)) {
       s._text = text;
       return;
@@ -260,7 +336,31 @@ class DictationSession {
         other._offset = o + delta;
       }
     }
+    if (placed) {
+      _insertion = (section: s.section, offset: at + insert.length, length: 0);
+    } else if (_insertion != null && _insertion!.section == s.section && _insertion!.offset > at) {
+      _insertion = (section: s.section, offset: _insertion!.offset + delta, length: _insertion!.length);
+    } else if (_insertion != null && _insertion!.section == s.section && _insertion!.offset == at + s._length && s._inline) {
+      _insertion = (section: s.section, offset: at + insert.length, length: 0);
+    }
     s._length = insert.length;
     s._text = text;
   }
+}
+
+/// Makes dictated [text] fit in the middle of a sentence. Speech engines
+/// write every piece as a sentence of its own ("Endplate."); when it lands
+/// between other words it loses the capital and the full stop.
+String fitInline(String text, {required String before, required String after}) {
+  var out = text.trim();
+  final prev = before.trimRight();
+  final midSentence = prev.isNotEmpty && !RegExp(r'[.:!?\n]$').hasMatch(prev);
+  if (midSentence && out.length > 1 && RegExp(r'^[A-Z][a-z]').hasMatch(out)) {
+    out = out[0].toLowerCase() + out.substring(1);
+  }
+  final next = after.trimLeft();
+  if (next.isNotEmpty && RegExp(r'^[a-z0-9,;(]').hasMatch(next) && out.endsWith('.')) {
+    out = out.substring(0, out.length - 1);
+  }
+  return out;
 }

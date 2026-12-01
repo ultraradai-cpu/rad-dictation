@@ -86,6 +86,11 @@ String _key(String token) {
   return _numberWords[k] ?? _unitForms[k] ?? k;
 }
 
+/// True if [word] is one where a mistake changes the meaning of a report: a
+/// side, a number, a unit, a negation or one of a look-alike pair. Such words
+/// are always shown to the radiologist and never changed automatically.
+bool isCriticalWord(String word) => _isCritical(_key(word));
+
 bool _isCritical(String key) =>
     _criticalWords.contains(key) || _negations.contains(key) || _units.contains(key) || RegExp(r'\d').hasMatch(key);
 
