@@ -15,6 +15,10 @@ class MicError implements Exception {
 
 /// The microphone as an [AudioSource]: 16 kHz, mono.
 class MicSource implements AudioSource {
+  /// [device] is the microphone to use; null means the system default.
+  MicSource({this.device});
+
+  final InputDevice? device;
   final AudioRecorder _recorder = AudioRecorder();
   final StreamController<Float32List> _out = StreamController<Float32List>();
   StreamSubscription<Uint8List>? _sub;
@@ -35,7 +39,7 @@ class MicSource implements AudioSource {
         throw MicError('The microphone is not available. Check that one is connected and that Windows allows this app to use it.');
       }
       final stream = await _recorder.startStream(
-        const RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: sampleRate, numChannels: 1),
+        RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: sampleRate, numChannels: 1, device: device),
       );
       if (_stopped) {
         await _recorder.stop();

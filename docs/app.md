@@ -23,7 +23,10 @@ Written 1 Dec 2026.
 9. **Sign-off.** Signing shows open review items and check points, records the signer, and locks the report.
    Reopening needs a reason, which is recorded.
 10. **Export.** Copy as plain text (for RIS, PACS, Word) or save an RTF file for Word.
-11. **Storage.** Every change is written to disk as it happens, encrypted with AES-256-GCM. The key is kept in the
+11. **Microphone.** Choose which microphone to use (or the Windows default), and run an 8-second test: 2 seconds of
+    silence, then a sentence read aloud. The app reports if the voice is too quiet, distorting, or too close to the room
+    noise, and shows what the speech model heard. The choice is remembered.
+12. **Storage.** Every change is written to disk as it happens, encrypted with AES-256-GCM. The key is kept in the
     operating system's protected storage (Windows Credential Manager). Nothing is sent over the network; the only
     network use is the one-time model download.
 
@@ -35,11 +38,14 @@ Written 1 Dec 2026.
 | Report checks | 44 unit tests; all flags on 160 blind test reports compared with the Python prototype | pass; identical |
 | Speech engine package | 4 unit tests (no model loaded) | pass |
 | App screens | 6 screen tests with scripted engines: typing and encrypted save, dictation, sections, templates, checks, sign-off | pass |
+| Microphone test logic | 8 tests on made-up sound: fine, silent, too quiet, distorting, noisy; remembered choice | pass |
 | Whole app with the real models | Linux build, one 98-second recorded dictation fed in place of the microphone at real speed | pass: 5 sentences, live text seen, 2 sentences to review, 1 side remark kept out, no engine failure |
 | Windows build | Built on GitHub's Windows machine | builds |
 
 ## What was NOT tested
 
+- **The microphone picker and test screen have not been run with a real microphone.** Only the judging of the sound
+  was tested, on made-up sound; listing and selecting devices needs Windows.
 - **The Windows app has not been run.** It compiles on Windows; nobody has started it, used a microphone with it, or
   downloaded the models through it. The microphone path and the Windows key storage are the two parts that have never
   run anywhere, because the Linux test replaced both.

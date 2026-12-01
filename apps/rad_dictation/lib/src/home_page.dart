@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'mic_page.dart';
 import 'report_page.dart';
 import 'services.dart';
 import 'setup_page.dart';
@@ -40,6 +41,12 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Rad Dictation'),
         actions: [
+          TextButton.icon(
+            key: const Key('open-mic'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MicPage(services: s))),
+            icon: const Icon(Icons.mic_none),
+            label: const Text('Microphone'),
+          ),
           TextButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WordsPage(services: s))),
             icon: const Icon(Icons.spellcheck),

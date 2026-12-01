@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:rad_checks/rad_checks.dart';
 import 'package:rad_core/rad_core.dart';
 import 'package:rad_engine_sherpa/rad_engine_sherpa.dart';
+import 'package:record/record.dart' show InputDevice;
 
 import 'models.dart';
 
@@ -47,6 +48,31 @@ class Engines {
   final SpeechEngine recheck;
 }
 
+/// Choices that are remembered between runs. Holds nothing about patients, so
+/// it is an ordinary readable file.
+class AppSettings {
+  AppSettings(this._file) {
+    if (!_file.existsSync()) return;
+    try {
+      final j = jsonDecode(_file.readAsStringSync()) as Map<String, Object?>;
+      final id = j['microphoneId'], label = j['microphoneLabel'];
+      if (id is String && id.isNotEmpty) _microphone = InputDevice(id: id, label: label is String ? label : id);
+    } on Object {
+      // A damaged settings file only loses the choices; the defaults apply.
+    }
+  }
+
+  final File _file;
+  InputDevice? _microphone;
+
+  /// The chosen microphone. Null means the system default.
+  InputDevice? get microphone => _microphone;
+  set microphone(InputDevice? device) {
+    _microphone = device;
+    _file.writeAsStringSync(jsonEncode({if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}), flush: true);
+  }
+}
+
 /// Everything the screens share: storage, word lists, templates, models.
 class AppServices {
   AppServices._({
@@ -57,6 +83,7 @@ class AppServices {
     required this.templates,
     required this.models,
     required this.checkVocabulary,
+    required this.settings,
     this.engineLoader,
   });
 
@@ -67,6 +94,7 @@ class AppServices {
   final List<ReportTemplate> templates;
   final ModelManager models;
   final CheckVocabulary checkVocabulary;
+  final AppSettings settings;
   /// Replaces the real model loading. For tests.
   final Future<Engines> Function()? engineLoader;
   Future<Engines>? _engines;
@@ -94,6 +122,7 @@ class AppServices {
       templates: templates,
       models: ModelManager(Directory(p.join(dir.path, 'models'))),
       checkVocabulary: CheckVocabulary.fromJson((jsonDecode(await rootBundle.loadString('assets/lexicon/check_vocabulary.json')) as Map).cast<String, Object?>()),
+      settings: AppSettings(File(p.join(dir.path, 'settings.json'))),
       engineLoader: engineLoader,
     );
   }

@@ -154,7 +154,7 @@ class ReportPageState extends State<ReportPage> {
       _mic = null;
       source = widget.audioSource!();
     } else {
-      source = _mic = MicSource();
+      source = _mic = MicSource(device: s.settings.microphone);
     }
     setState(() {
       _loadingModels = false;
