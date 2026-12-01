@@ -2,18 +2,25 @@
 
 Offline radiology dictation and report checking. Windows first; Android and iOS later on the same core.
 
-Status: early. This repository holds the shared core and a development tool for testing it with real speech models. There is no app yet.
+Status: first working Windows build. Not yet tried by a radiologist on a real Windows PC, and accuracy on real
+voices is not yet measured. Not for use on patients.
 
 ## Layout
 
 | Path | What it is |
 |---|---|
-| `packages/rad_core` | Pure Dart core shared by every platform: the dictation formatter, the report model with its edit history, the report store with autosave and crash recovery, the speech engine interface, the pause detector and the two-pass dictation controller. No AI model and no UI inside; it is tested without a microphone. |
-| `packages/rad_engine_sherpa` | Placeholder for the product's on-device speech engines. Needs Flutter; not implemented yet. |
-| `tools/dev_engine` | Development only, not part of the product. Lets the core drive real speech models through Python so the dictation controller can be run on recorded audio. |
-| `docs/` | Design decisions and test notes. |
+| `apps/rad_dictation` | The Flutter app (Windows; also builds on Linux for testing). Report list, dictation with live draft text and a background re-check, review list, report checks, templates, sign-off, export, personal word list, model download. |
+| `packages/rad_core` | Pure Dart core shared by every platform: formatter, report model with edit history, encrypted report store with autosave and crash recovery, speech engine interface, pause detector, two-pass controller, merge of the two engines' text, personal word list, dictation session, templates, export. No AI model and no UI inside. |
+| `packages/rad_checks` | Pure Dart, rules only: compares the impression with the findings (side, present or absent, normal against abnormal, measurements, sex, ileum/ilium). |
+| `packages/rad_engine_sherpa` | On-device speech engines built on sherpa-onnx: Parakeet for the draft text, MedASR for the re-check. Needs Flutter. |
+| `tools/dev_engine` | Development only. Drives the core with real models through Python on recorded audio, and scores the merge. |
+| `docs/` | Design decisions and test notes. Start with `docs/app.md`. |
 
-Planned next: the Flutter app for Windows with an on-device speech engine, and the report checks.
+## Getting the Windows app
+
+Every push builds it on GitHub: open the repository's **Actions** tab, pick the latest green **app** run, and download
+the `rad-dictation-windows` file at the bottom. Unzip it and run `rad_dictation.exe`. On first run open
+**Speech models** and download the two models (about 600 MB, once).
 
 ## Working on the core
 

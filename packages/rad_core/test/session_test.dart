@@ -167,4 +167,18 @@ void main() {
     expect(r.text(Section.findings), 'The liver is normal.');
     expect(s.liveText, '');
   });
+
+  test('a second recording carries on numbering and does not disturb the first', () {
+    session.handle(SentenceHeard(1, 'the lever is normal.'));
+    session.handle(rechecked(1, 'the lever is normal.', 'The liver is normal.'));
+    session.startRecording(TwoPassController(
+      live: FakeEngine('fast', (c, a) async => ''),
+      recheck: FakeEngine('strong', (c, a) async => ''),
+      lexicon: lex,
+    ));
+    session.handle(SentenceHeard(1, 'no fracture.'));
+    session.handle(rechecked(1, 'no fracture.', 'No acute fracture.'));
+    expect(findings(), 'The liver is normal. No acute fracture.');
+    expect([for (final s in session.sentences) s.number], [1, 2]);
+  });
 }

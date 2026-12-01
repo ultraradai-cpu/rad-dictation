@@ -1,9 +1,10 @@
 # Word lists in this folder
 
-## medical.txt and phrases.txt
+## medical.txt, phrases.txt and check_vocabulary.json
 
 Selected from RadLex version 4.3 (Radiological Society of North America), using the preferred names and
-synonyms of terms. RadLex itself is not altered; these files are a selection of its terms.
+synonyms of terms. RadLex itself is not altered; these files are a selection of its terms. `check_vocabulary.json` holds anatomy
+and clinical-finding terms with their RadLex IDs, for the report checks.
 RadLex is used under the RadLex License Agreement and Terms of Use, version 2.1.
 
 **Before the app is given to anyone outside the team, the full text of that licence must be added to this

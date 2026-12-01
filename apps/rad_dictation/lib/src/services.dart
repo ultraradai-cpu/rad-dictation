@@ -93,7 +93,7 @@ class AppServices {
       lexicon: PersonalLexicon(base, words),
       templates: templates,
       models: ModelManager(Directory(p.join(dir.path, 'models'))),
-      checkVocabulary: CheckVocabulary.empty(),
+      checkVocabulary: CheckVocabulary.fromJson((jsonDecode(await rootBundle.loadString('assets/lexicon/check_vocabulary.json')) as Map).cast<String, Object?>()),
       engineLoader: engineLoader,
     );
   }
