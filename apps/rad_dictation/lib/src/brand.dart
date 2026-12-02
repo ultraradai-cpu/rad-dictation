@@ -33,10 +33,11 @@ class VaaniIcon extends StatelessWidget {
       );
 }
 
-/// The name: CONTRAST small and spaced, then Vaani with the nib as its V.
-/// The letters are real text, so they are set in Arial on Windows.
+/// The name: Vaani, with the nib as its V, then "by CONTRAST" beneath,
+/// ending under the end of Vaani. The letters are real text, so they are set
+/// in Arial on Windows.
 class VaaniWordmark extends StatelessWidget {
-  const VaaniWordmark({super.key, this.size = 32});
+  const VaaniWordmark({super.key, this.size = 30});
 
   /// Font size of "aani".
   final double size;
@@ -45,20 +46,15 @@ class VaaniWordmark extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = dark ? Colors.white : const Color(0xFF14213D);
-    final nib = size * 0.92; // a little taller than the lower-case letters, as a capital V
+    final family = dark ? const Color(0xFFBCD2F3) : contrastBlue;
+    final nib = size * 0.92; // as tall as a capital V
     return Semantics(
-      label: 'Contrast Vaani',
+      label: 'Vaani by Contrast',
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Padding(
-            padding: EdgeInsets.only(left: size * 0.06),
-            child: Text('CONTRAST',
-                style: TextStyle(fontSize: size * 0.30, height: 1, fontWeight: FontWeight.w700, letterSpacing: size * 0.10, color: dark ? const Color(0xFF7DB8FF) : contrastBlue)),
-          ),
-          SizedBox(height: size * 0.08),
           Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -69,6 +65,14 @@ class VaaniWordmark extends StatelessWidget {
               SizedBox(width: size * 0.01),
               Text('aani', style: TextStyle(fontSize: size, height: 1, fontWeight: FontWeight.w700, letterSpacing: -size * 0.01, color: ink)),
             ],
+          ),
+          SizedBox(height: size * 0.06),
+          Text.rich(
+            TextSpan(children: [
+              const TextSpan(text: 'by '),
+              TextSpan(text: 'CONTRAST', style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: size * 0.075)),
+            ]),
+            style: TextStyle(fontSize: size * 0.30, height: 1, color: family),
           ),
         ],
       ),

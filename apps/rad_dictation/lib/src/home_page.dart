@@ -42,7 +42,7 @@ class _HomePageState extends State<HomePage> {
     final ready = s.models.allInstalled;
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 64,
+        toolbarHeight: 66,
         title: const VaaniWordmark(),
         actions: [
           TextButton.icon(
