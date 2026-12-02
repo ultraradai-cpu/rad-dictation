@@ -525,8 +525,8 @@ class ReportPageState extends State<ReportPage> {
     final body = TextStyle(
       fontSize: onPage ? 17 : 16,
       height: 1.7,
-      fontFamily: onPage ? 'Georgia' : null,
-      fontFamilyFallback: onPage ? const ['Times New Roman', 'serif'] : null,
+      fontFamily: appFont,
+      fontFamilyFallback: appFontFallback,
       color: Theme.of(context).colorScheme.onSurface,
     );
     final sections = Column(

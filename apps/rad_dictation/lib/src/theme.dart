@@ -68,6 +68,9 @@ extension RadTheme on BuildContext {
   RadColors get rad => Theme.of(this).extension<RadColors>()!;
 }
 
+const appFont = 'Arial';
+const appFontFallback = ['Liberation Sans', 'Arimo', 'Helvetica', 'sans-serif'];
+
 ThemeData radTheme({required bool dark}) {
   final c = dark ? RadColors.dark : RadColors.light;
   final text = dark ? const Color(0xFFE7EAEE) : const Color(0xFF16202B);
@@ -84,6 +87,10 @@ ThemeData radTheme({required bool dark}) {
     surfaceContainerHighest: c.bar,
   );
   return ThemeData(
+    // Arial throughout. Where a computer has no Arial (Linux test machines),
+    // the nearest look-alike is used.
+    fontFamily: appFont,
+    fontFamilyFallback: appFontFallback,
     colorScheme: scheme,
     useMaterial3: true,
     scaffoldBackgroundColor: c.ground,
