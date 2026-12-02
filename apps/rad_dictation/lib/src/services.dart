@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -112,6 +113,8 @@ class AppSettings {
       if (id is String && id.isNotEmpty) _microphone = InputDevice(id: id, label: label is String ? label : id);
       if (j['dark'] is bool) dark.value = j['dark']! as bool;
       _recoverySeen = j['recoverySeen'] == true;
+      if (j['signerName'] is String) _signerName = j['signerName']! as String;
+      if (j['pin'] is Map) _pin = (j['pin']! as Map).cast<String, Object?>();
       _floatLayout = FloatLayout.values.where((l) => l.name == j['floatLayout']).firstOrNull ?? FloatLayout.pill;
       _floatPlacement = FloatPlacement.fromJson(j['floatPlacement']);
     } on Object {
@@ -152,6 +155,44 @@ class AppSettings {
     _save();
   }
 
+  /// The name reports are signed with on this computer.
+  String? get signerName => _signerName;
+  String? _signerName;
+  set signerName(String? value) {
+    _signerName = value == null || value.trim().isEmpty ? null : value.trim();
+    _save();
+  }
+
+  /// A PIN that must be entered to sign or reopen a report. It keeps others at
+  /// a shared workstation from signing in this name; it does not stop someone
+  /// who can change the app's files. Stored only as a salted, slow hash.
+  bool get hasPin => _pin != null;
+  Map<String, Object?>? _pin;
+
+  void setPin(String? pin) {
+    if (pin == null || pin.isEmpty) {
+      _pin = null;
+    } else {
+      if (!RegExp(r'^\d{4,8}$').hasMatch(pin)) throw const FormatException('A PIN is 4 to 8 digits.');
+      final salt = AesGcmLineCipher.newKey().sublist(0, 16);
+      _pin = {'salt': base64.encode(salt), 'hash': base64.encode(pinHash(pin, salt)), 'rounds': pinRounds};
+    }
+    _save();
+  }
+
+  bool checkPin(String pin) {
+    final p = _pin;
+    if (p == null) return true;
+    final salt = base64.decode(p['salt']! as String);
+    final rounds = (p['rounds'] as int?) ?? pinRounds;
+    final want = base64.decode(p['hash']! as String), got = pinHash(pin, salt, rounds);
+    var diff = want.length ^ got.length;
+    for (var i = 0; i < want.length && i < got.length; i++) {
+      diff |= want[i] ^ got[i];
+    }
+    return diff == 0;
+  }
+
   /// True once the radiologist has looked at the recovery key.
   bool get recoverySeen => _recoverySeen;
   var _recoverySeen = false;
@@ -163,10 +204,26 @@ class AppSettings {
   void _save() {
     final device = _microphone;
     _file.writeAsStringSync(
-      jsonEncode({'dark': dark.value, 'recoverySeen': _recoverySeen, 'floatLayout': _floatLayout.name, 'floatPlacement': _floatPlacement.toJson(), if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
+      jsonEncode({'dark': dark.value, 'recoverySeen': _recoverySeen, 'signerName': ?_signerName, 'pin': ?_pin, 'floatLayout': _floatLayout.name, 'floatPlacement': _floatPlacement.toJson(), if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
       flush: true,
     );
   }
+}
+
+const pinRounds = 60000;
+
+/// PBKDF2-HMAC-SHA256 of [pin] with [salt], 32 bytes.
+Uint8List pinHash(String pin, List<int> salt, [int rounds = pinRounds]) {
+  final mac = crypto.Hmac(crypto.sha256, utf8.encode(pin));
+  var u = mac.convert([...salt, 0, 0, 0, 1]).bytes;
+  final out = Uint8List.fromList(u);
+  for (var i = 1; i < rounds; i++) {
+    u = mac.convert(u).bytes;
+    for (var j = 0; j < out.length; j++) {
+      out[j] ^= u[j];
+    }
+  }
+  return out;
 }
 
 /// Everything the screens share: storage, word lists, templates, models.
@@ -339,6 +396,14 @@ class AppServices {
     final made = make();
     _summaries[id] = (stamp, made);
     return made;
+  }
+
+  /// Deletes a report that was never signed. A signed report is a medical
+  /// record and is refused.
+  void deleteDraft(String id) {
+    if (store.load(id).report.isSigned) throw StateError('A signed report cannot be deleted.');
+    store.delete(id);
+    _summaries.remove(id);
   }
 
   /// Removes the report if nothing was ever written in it. Returns true if it was removed.

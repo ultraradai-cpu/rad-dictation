@@ -6,6 +6,9 @@
 /// (signed, to check, error); hairline dividers between rows.
 library;
 
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
@@ -188,4 +191,15 @@ class _DetailsState extends State<Details> {
           if (_open) SelectableText(widget.text, style: TextStyle(fontSize: 12, color: context.rad.muted)),
         ],
       );
+}
+
+/// Copies [text] for pasting elsewhere, then empties the clipboard after
+/// [keepFor] unless something else has been copied since. A report left on the
+/// clipboard could be pasted into the wrong place hours later.
+Future<void> copyForAWhile(String text, {Duration keepFor = const Duration(minutes: 2)}) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  Timer(keepFor, () async {
+    final now = await Clipboard.getData(Clipboard.kTextPlain);
+    if (now?.text == text) await Clipboard.setData(const ClipboardData(text: ''));
+  });
 }

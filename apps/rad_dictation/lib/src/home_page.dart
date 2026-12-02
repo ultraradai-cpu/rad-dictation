@@ -126,12 +126,37 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  void _reload() {
-    final list = [
-      // Each report is read once and then only again when its file changes.
-      for (final id in s.store.list()) s.summary(id, () => ReportSummary.of(s.store, id)),
-    ]..sort((a, b) => b.changed.compareTo(a.changed));
-    setState(() => _reports = list);
+  var _loadingMore = false;
+  var _generation = 0;
+
+  /// Reads the reports newest first, a batch at a time, so the screen shows
+  /// today's reports at once even with years of reports on the computer.
+  /// Each report is read once and then only again when its file changes.
+  Future<void> _reload() async {
+    final generation = ++_generation;
+    DateTime started(String id) =>
+        ReportSummary.startedFromId(id) ?? DateTime(0);
+    final ids = s.store.list()
+      ..sort((a, b) => started(b).compareTo(started(a)));
+    final read = <ReportSummary>[];
+    const batch = 150;
+    for (var i = 0; i < ids.length || i == 0; i += batch) {
+      for (final id in ids.skip(i).take(batch)) {
+        read.add(s.summary(id, () => ReportSummary.of(s.store, id)));
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _reports = [...read]..sort((a, b) => b.changed.compareTo(a.changed));
+        _loadingMore = i + batch < ids.length;
+      });
+      if (i + batch >= ids.length) break;
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  static String _dateWords(DateTime t, DateTime now) {
+    final dd = _two(t.day), mm = _two(t.month);
+    return '${t.day} ${_months[t.month - 1]} ${t.year} $dd-$mm-${t.year} $dd/$mm/${t.year} ${_group(t, now)}';
   }
 
   Future<void> _go(Widget page) async {
@@ -190,9 +215,11 @@ class _HomePageState extends State<HomePage> {
       for (final r in all)
         if ((_filter == _Filter.all ||
                 (_filter == _Filter.signed && r.signed) ||
-                (_filter == _Filter.drafts && !r.signed && !r.typedElsewhere)) &&
+                (_filter == _Filter.drafts &&
+                    !r.signed &&
+                    !r.typedElsewhere)) &&
             (q.isEmpty ||
-                '${r.title} ${r.preview} ${r.signedBy ?? ''}'
+                '${r.title} ${r.preview} ${r.signedBy ?? ''} ${_dateWords(r.changed, DateTime.now())}'
                     .toLowerCase()
                     .contains(q)))
           r,
@@ -217,7 +244,7 @@ class _HomePageState extends State<HomePage> {
       ('My words', () => _go(WordsPage(services: s))),
       ('Microphone', () => _go(MicPage(services: s))),
       ('Speech models', () => _go(SetupPage(services: s))),
-      ('Recovery key', () => _go(RecoveryKeyPage(services: s))),
+      ('Signing and recovery', () => _go(RecoveryKeyPage(services: s))),
     ];
 
     final rows = <Widget>[];
@@ -341,7 +368,7 @@ class _HomePageState extends State<HomePage> {
           TextButton(
             key: const Key('open-recovery'),
             onPressed: () => _go(RecoveryKeyPage(services: s)),
-            child: const Text('Recovery key'),
+            child: const Text('Signing and recovery'),
           ),
         ],
         const SizedBox(width: 12),
@@ -464,6 +491,11 @@ class _HomePageState extends State<HomePage> {
                   )
                 : ListView(children: rows),
           ),
+          if (_loadingMore)
+            const Padding(
+              padding: EdgeInsets.only(top: 8, left: 12),
+              child: Muted('Reading older reports...'),
+            ),
           const SizedBox(height: 12),
           const Muted(
             'Reports are stored encrypted on this computer. Nothing is sent anywhere.',

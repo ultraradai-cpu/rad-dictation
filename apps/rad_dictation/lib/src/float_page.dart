@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rad_checks/rad_checks.dart';
 import 'package:rad_core/rad_core.dart';
 
 import 'brand.dart';
@@ -122,15 +122,28 @@ class FloatPageState extends State<FloatPage> {
       _typing = _typing.then((_) async {
         final ok = await widget.host.type(text);
         if (!mounted) return;
-        setState(
-          () => ok ? typedLog.add(text.trim()) : untyped.add(text.trim()),
-        );
+        setState(() {
+          ok ? typedLog.add(text.trim()) : untyped.add(text.trim());
+          // The same impression-against-findings checks as the report screen, on what has been typed so far.
+          _checkFlags = [
+            for (final f in checkReport(
+              typedLog.join(' '),
+              vocabulary: s.checkVocabulary,
+            ))
+              if (f.severity != Severity.note &&
+                  !_seenChecks.contains(f.message))
+                f,
+          ];
+        });
       });
     }
     // The list grew or shrank: fit the window to it.
     if (_showChecks && _listHeight != _placedHeight) unawaited(_place());
     // Nothing left to check: close the list again.
-    if (_expanded && !_menuOpen && session.toReview.isEmpty && untyped.isEmpty) {
+    if (_expanded &&
+        !_menuOpen &&
+        session.toReview.isEmpty &&
+        untyped.isEmpty) {
       unawaited(_setExpanded(false));
     }
     setState(() {});
@@ -209,7 +222,7 @@ class FloatPageState extends State<FloatPage> {
   }
 
   Future<void> _copyUntyped() async {
-    await Clipboard.setData(ClipboardData(text: untyped.join(' ')));
+    await copyForAWhile(untyped.join(' '));
     setState(untyped.clear);
   }
 
@@ -236,10 +249,16 @@ class FloatPageState extends State<FloatPage> {
     return 'Click your report box, then the mic.';
   }
 
-  int get _doubts => session.toReview.fold(
-    0,
-    (n, s) => n + (s.flags.isEmpty ? 1 : s.flags.length),
-  );
+  /// Points the report checks raised on the typed text, and those already seen.
+  List<CheckFlag> _checkFlags = const [];
+  final Set<String> _seenChecks = {};
+
+  int get _doubts =>
+      _checkFlags.length +
+      session.toReview.fold(
+        0,
+        (n, s) => n + (s.flags.isEmpty ? 1 : s.flags.length),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -298,8 +317,16 @@ class FloatPageState extends State<FloatPage> {
       key: const Key('float-menu'),
       onPressed: _toggleMenu,
       isSelected: _menuOpen,
-      icon: Icon(Icons.more_vert, color: rad.muted, semanticLabel: 'Layout and close'),
-      selectedIcon: Icon(Icons.close, color: rad.muted, semanticLabel: 'Close the layout list'),
+      icon: Icon(
+        Icons.more_vert,
+        color: rad.muted,
+        semanticLabel: 'Layout and close',
+      ),
+      selectedIcon: Icon(
+        Icons.close,
+        color: rad.muted,
+        semanticLabel: 'Close the layout list',
+      ),
     );
     final status = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,7 +365,12 @@ class FloatPageState extends State<FloatPage> {
                 key: const Key('float-grip'),
                 width: 20,
                 height: 48,
-                child: Icon(Icons.drag_indicator, size: 18, color: rad.muted, semanticLabel: 'Drag to move the window'),
+                child: Icon(
+                  Icons.drag_indicator,
+                  size: 18,
+                  color: rad.muted,
+                  semanticLabel: 'Drag to move the window',
+                ),
               ),
             ),
           )
@@ -659,6 +691,31 @@ class FloatPageState extends State<FloatPage> {
           ),
         ),
     ];
+    for (final f in _checkFlags) {
+      out.add(
+        line(
+          lead: Text(
+            'Check',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: f.severity == Severity.high ? rad.critical : rad.review,
+            ),
+          ),
+          note: f.message,
+          action: TextButton(
+            onPressed: () => setState(() {
+              _seenChecks.add(f.message);
+              _checkFlags = [
+                for (final g in _checkFlags)
+                  if (g.message != f.message) g,
+              ];
+            }),
+            child: const Text('Seen'),
+          ),
+        ),
+      );
+    }
     for (final sentence in session.toReview) {
       final seen = TextButton(
         onPressed: () => session.markReviewed(sentence.number),

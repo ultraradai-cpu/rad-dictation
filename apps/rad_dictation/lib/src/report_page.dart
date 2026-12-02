@@ -13,6 +13,7 @@ import 'mic_page.dart';
 import 'mic_source.dart';
 import 'services.dart';
 import 'theme.dart';
+import 'ui.dart';
 
 const _sectionNames = {
   Section.clinicalDetails: 'Clinical details',
@@ -128,6 +129,7 @@ class ReportPageState extends State<ReportPage> {
   };
   var _applying = false;
   String? _loadNote;
+  var _deleted = false;
 
   MicSource? _mic;
   var _recording = false;
@@ -181,7 +183,7 @@ class ReportPageState extends State<ReportPage> {
   @override
   void dispose() {
     // A report opened and left without a word is not kept.
-    s.discardIfEmpty(report.id);
+    if (!_deleted) s.discardIfEmpty(report.id);
     _burstTimer?.cancel();
     unawaited(_mic?.stop());
     session.onChange = null;
@@ -389,6 +391,10 @@ class ReportPageState extends State<ReportPage> {
     );
   }
 
+  /// Asks for the PIN when one is set. Returns false if it was not given correctly.
+  String? _pinProblem(String entered) =>
+      s.settings.checkPin(entered) ? null : 'That PIN is not right.';
+
   Future<void> _sign() async {
     final checks = checkReport(
       textForChecks(report),
@@ -398,95 +404,196 @@ class ReportPageState extends State<ReportPage> {
     setState(() => _checks = checks);
     final serious = checks.where((c) => c.severity != Severity.note).length;
     final pending = session.toReview.length;
-    final name = TextEditingController();
+    final known = s.settings.signerName;
+    final name = TextEditingController(text: known ?? '');
+    final pin = TextEditingController();
+    var remember = known == null;
+    String? pinError;
     final signer = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sign report'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (pending > 0)
-                Text(
-                  '$pending dictated sentence(s) still have words to check.',
-                  style: TextStyle(color: context.rad.critical),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Sign report'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (pending > 0)
+                  Text(
+                    '$pending dictated sentence(s) still have words to check.',
+                    style: TextStyle(color: context.rad.critical),
+                  ),
+                if (serious > 0)
+                  Text(
+                    'The report checks raised $serious point(s). They are listed on the right.',
+                    style: TextStyle(color: context.rad.critical),
+                  ),
+                if (pending == 0 && serious == 0)
+                  const Text('Nothing left to check.'),
+                const SizedBox(height: 8),
+                const Text(
+                  'The checks are an aid. They miss errors and you remain responsible for the report.',
                 ),
-              if (serious > 0)
-                Text(
-                  'The report checks raised $serious point(s). They are listed on the right.',
-                  style: TextStyle(color: context.rad.critical),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('signer'),
+                  controller: name,
+                  autofocus: known == null,
+                  // With a PIN the name is the one set for this computer.
+                  readOnly: s.settings.hasPin && known != null,
+                  decoration: const InputDecoration(
+                    labelText: 'Signed by',
+                    border: OutlineInputBorder(),
+                  ),
                 ),
-              if (pending == 0 && serious == 0)
-                const Text('Nothing left to check.'),
-              const SizedBox(height: 8),
-              const Text(
-                'The checks are an aid. They miss errors and you remain responsible for the report.',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('signer'),
-                controller: name,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Signed by',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
+                if (known == null)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: remember,
+                    onChanged: (v) => setDialog(() => remember = v ?? false),
+                    title: const Text(
+                      'Use this name for my reports on this computer',
+                    ),
+                  ),
+                if (s.settings.hasPin) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('sign-pin'),
+                    controller: pin,
+                    autofocus: known != null,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: 'PIN',
+                      errorText: pinError,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final problem = _pinProblem(pin.text);
+                if (problem != null) return setDialog(() => pinError = problem);
+                Navigator.pop(context, name.text.trim());
+              },
+              child: Text(pending + serious > 0 ? 'Sign anyway' : 'Sign'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, name.text.trim()),
-            child: Text(pending + serious > 0 ? 'Sign anyway' : 'Sign'),
-          ),
-        ],
       ),
     );
     if (signer == null || !mounted) return;
+    if (remember && signer.isNotEmpty) s.settings.signerName = signer;
     _guard(() => report.sign(signer));
   }
 
   Future<void> _reopen() async {
-    final reason = TextEditingController();
+    final reason = TextEditingController(), pin = TextEditingController();
+    String? pinError;
     final why = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Reopen signed report'),
-        content: TextField(
-          controller: reason,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Reason',
-            border: OutlineInputBorder(),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('Reopen signed report'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: reason,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Reason',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (s.settings.hasPin) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('reopen-pin'),
+                    controller: pin,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: 'PIN',
+                      errorText: pinError,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final problem = _pinProblem(pin.text);
+                if (problem != null) return setDialog(() => pinError = problem);
+                Navigator.pop(context, reason.text.trim());
+              },
+              child: const Text('Reopen'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, reason.text.trim()),
-            child: const Text('Reopen'),
-          ),
-        ],
       ),
     );
     if (why == null || !mounted) return;
     _guard(() => report.reopen(why));
   }
 
+  Future<void> _deleteDraft() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this draft?'),
+        content: const SizedBox(
+          width: 420,
+          child: Text(
+            'The draft and its history are removed from this computer. This cannot be undone.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirm-delete'),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.rad.critical,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    s.deleteDraft(report.id);
+    _deleted = true;
+    if (mounted) Navigator.of(context).pop();
+  }
+
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: exportPlainText(report)));
-    _say('Report copied. Paste it into your RIS, PACS or Word.');
+    await copyForAWhile(exportPlainText(report));
+    _say(
+      'Report copied. Paste it into your RIS, PACS or Word. It is cleared from the clipboard after 2 minutes.',
+    );
   }
 
   Future<void> _saveRtf() async {
@@ -494,7 +601,7 @@ class ReportPageState extends State<ReportPage> {
       final dir = await s.exportDirectory();
       final file = File(p.join(dir.path, '${report.id}.rtf'));
       await file.writeAsString(exportRtf(report), flush: true);
-      _say('Saved for Word: ${file.path}');
+      _say('Saved for Word (this copy is not encrypted): ${file.path}');
     } on Object {
       _say(
         'Could not save the Word file. Check that the Documents folder can be written to.',
@@ -673,6 +780,7 @@ class ReportPageState extends State<ReportPage> {
                   'redo' => _guard(session.redo),
                   'copy' => unawaited(_copy()),
                   'theme' => s.settings.setDark(!s.settings.dark.value),
+                  'delete' => unawaited(_deleteDraft()),
                   _ => null,
                 },
                 itemBuilder: (context) => [
@@ -703,6 +811,17 @@ class ReportPageState extends State<ReportPage> {
                     enabled: report.canRedo && !busy,
                     child: const Text('Redo'),
                   ),
+                  if (!signed) ...[
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'delete',
+                      enabled: !busy,
+                      child: Text(
+                        'Delete draft',
+                        style: TextStyle(color: rad.critical),
+                      ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(width: 12),

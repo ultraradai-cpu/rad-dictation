@@ -31,17 +31,28 @@ unless it says "read only". Tests that encode the findings: `apps/rad_dictation/
 | 10 | Accessibility | Floating window's menu and drag grip had no name for a screen reader; no keyboard way to start dictation. | Low | Fixed: names added; F2 starts and stops dictation on the report screen |
 | 11 | Display | Floating window always used the main monitor; main window had no minimum size; floating window resizable. | Medium | Fixed earlier today |
 
-## Still open (not fixed, decision or Windows needed)
+## Fixed after the audit (same day): the items that were left open
 
-| Type | Finding | Why not fixed now |
+Two needed a decision; the safe default was taken and can be changed.
+
+| Type | Finding | What was done |
 |---|---|---|
-| Authorization | Anyone at the PC can sign as any name, and reopen a signed report. | Needs a decision: one user per PC, or profiles with a PIN |
-| Data exposure | "Save for Word" files in Documents and anything copied to the clipboard are not encrypted. | By design for the workflow; the radiologist should know. Could warn on first save |
-| Lifecycle / data rights | No way to delete a report that has content, signed or not. | Needs a decision on retention (DPDP Act, medico-legal record keeping) |
-| Parity | The floating window runs no report checks, offers no corrections and cannot sign. | By design for now; checks could run on the typed text |
-| Performance | First opening of the list after starting is about 1.3 s per 1,000 reports. | Could move to the background; low priority until real volumes are known |
-| Concurrency (Windows) | The file lock is tested on Linux; Windows file locking behaves differently and must be tried there. | Needs Windows |
-| Search | Reports cannot be found by date. | Low |
+| Authorization | Anyone at the PC could sign as any name and reopen a signed report. | Decision taken: one radiologist per PC. The signing name is set once ("Signing and recovery") and filled in; an optional 4-8 digit PIN is required to sign and to reopen. The PIN is stored only as a salted PBKDF2 hash (60,000 rounds). It keeps others at a shared workstation from signing in that name; it does not stop someone who can change the app's files. |
+| Data exposure | "Save for Word" files and the clipboard are not encrypted. | Copied reports are cleared from the clipboard after 2 minutes unless something else was copied since. "Save for Word" says the copy is not encrypted. |
+| Lifecycle / data rights | No way to delete a report. | Decision taken: unsigned drafts can be deleted after a confirmation; signed reports cannot (medical record). |
+| Parity | The floating window ran no report checks. | The same impression-against-findings checks run on the text typed so far, and their points appear in the "to check" list. |
+| Performance | First opening of the list read every report before showing anything. | Reports are read newest first in batches of 150; today's reports show at once and older ones follow. |
+| Search | Reports could not be found by date. | Dates are searchable as "3 Dec 2026", "03-12-2026", "03/12/2026", "Today", "Yesterday". |
+
+Tests: `apps/rad_dictation/test/fixes_test.dart` (6 tests). All app tests now measure text with Arial's letter widths
+(`test/real_fonts.dart`), as the layout check does.
+
+## Still open
+
+| Type | Finding | Why |
+|---|---|---|
+| Concurrency (Windows) | The one-copy guard is tested on Linux; Windows file locking must be confirmed on Windows. | Needs Windows |
+| Authorization | Several radiologists sharing one PC would share words, corrections and one signing name. | Profiles are a larger feature; first find out how common shared PCs are (assumption table below) |
 
 ## What held up
 

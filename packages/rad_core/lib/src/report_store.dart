@@ -63,6 +63,13 @@ class ReportStore {
     return (st.modified, st.size);
   }
 
+  /// Removes a report and its whole history. The app allows this only for
+  /// reports that were never signed; a signed report is a medical record.
+  void delete(String id) {
+    final file = _file(id);
+    if (file.existsSync()) file.deleteSync();
+  }
+
   /// Removes a report. Only for a report that holds nothing: the app removes
   /// reports that were opened and left empty. Throws if it holds anything.
   void deleteEmpty(String id) {

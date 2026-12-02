@@ -9,13 +9,24 @@ import 'package:record/record.dart' show InputDevice;
 
 Float32List noise(double level, {int seconds = 2}) {
   final r = math.Random(3);
-  return Float32List.fromList([for (var i = 0; i < 16000 * seconds; i++) (r.nextDouble() * 2 - 1) * level * math.sqrt(3)]);
+  return Float32List.fromList([
+    for (var i = 0; i < 16000 * seconds; i++)
+      (r.nextDouble() * 2 - 1) * level * math.sqrt(3),
+  ]);
 }
 
 // Bursts of tone with gaps, like words. [level] is the loudness of the bursts.
-Float32List voice(double level, {int seconds = 6, bool clip = false}) => Float32List.fromList([
+Float32List voice(double level, {int seconds = 6, bool clip = false}) =>
+    Float32List.fromList([
       for (var i = 0; i < 16000 * seconds; i++)
-        (i ~/ 8000).isEven ? (level * math.sqrt2 * math.sin(2 * math.pi * 200 * i / 16000) * (clip ? 3 : 1)).clamp(-1.0, 1.0).toDouble() : 0.0,
+        (i ~/ 8000).isEven
+            ? (level *
+                      math.sqrt2 *
+                      math.sin(2 * math.pi * 200 * i / 16000) *
+                      (clip ? 3 : 1))
+                  .clamp(-1.0, 1.0)
+                  .toDouble()
+            : 0.0,
     ]);
 
 void main() {
@@ -53,7 +64,10 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final file = File('${dir.path}/settings.json');
     expect(AppSettings(file).microphone, isNull);
-    AppSettings(file).microphone = const InputDevice(id: 'usb-1', label: 'USB mic');
+    AppSettings(file).microphone = const InputDevice(
+      id: 'usb-1',
+      label: 'USB mic',
+    );
     expect(AppSettings(file).microphone!.id, 'usb-1');
     expect(AppSettings(file).microphone!.label, 'USB mic');
     AppSettings(file).microphone = null;
