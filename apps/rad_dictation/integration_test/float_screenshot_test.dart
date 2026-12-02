@@ -17,14 +17,17 @@ import 'package:rad_dictation/src/theme.dart';
 import 'package:window_manager/window_manager.dart';
 
 const out = String.fromEnvironment('OUT');
-const screen = Rect.fromLTWH(0, 0, 1920, 1080);
+const screenW = int.fromEnvironment('W', defaultValue: 1920), screenH = int.fromEnvironment('H', defaultValue: 1080);
+const dark = bool.fromEnvironment('DARK', defaultValue: true);
+final screen = Rect.fromLTWH(0, 0, screenW.toDouble(), screenH.toDouble());
 
 /// Records what the page asks for, so the picture can place it.
 class StageHost implements FloatHost {
   final ValueNotifier<Rect> bounds = ValueNotifier(floatBounds(FloatLayout.pill, expanded: false, screen: screen));
   final ValueNotifier<String> typed = ValueNotifier('');
   @override
-  Future<void> enter(FloatLayout layout, {required bool expanded}) async => bounds.value = floatBounds(layout, expanded: expanded, screen: screen);
+  Future<void> enter(FloatLayout layout, {required bool expanded, double listHeight = 160}) async =>
+      bounds.value = floatBounds(layout, expanded: expanded, screen: screen, listHeight: listHeight);
   @override
   Future<void> leave() async {}
   @override
@@ -80,7 +83,7 @@ void main() {
     // A plain stand-in for the other program, with the floating window on top at its real size.
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: radTheme(dark: true),
+      theme: radTheme(dark: dark),
       home: Stack(
         children: [
           Positioned.fill(

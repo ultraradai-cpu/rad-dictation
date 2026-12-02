@@ -54,10 +54,29 @@ class FloatPageState extends State<FloatPage> {
     _layout = s.settings.floatLayout;
     report = s.store.create(s.newReportId());
     session = DictationSession(report: report, controller: _controller(_Silent(), _Silent()), corrections: s.corrections)..onChange = _changed;
-    unawaited(widget.host.enter(_layout, expanded: _showChecks));
+    unawaited(_place());
   }
 
   TwoPassController _controller(SpeechEngine fast, SpeechEngine recheck) => TwoPassController(live: fast, recheck: recheck, lexicon: s.lexicon);
+
+  // How tall the list of words to check is: a line of instruction, then a
+  // card per sentence with a line per word.
+  double get _listHeight {
+    final cards = [
+      if (untyped.isNotEmpty) 64.0,
+      for (final sentence in session.toReview) 28.0 + 26.0 * (sentence.flags.isEmpty ? 2 : sentence.flags.length),
+    ];
+    if (cards.isEmpty) return 70;
+    final across = _layout == FloatLayout.strip;
+    final body = across ? cards.reduce((a, b) => a > b ? a : b) : cards.reduce((a, b) => a + b) + 8.0 * (cards.length - 1);
+    return 34 + body + 12;
+  }
+
+  var _placedHeight = -1.0;
+  Future<void> _place() {
+    _placedHeight = _listHeight;
+    return widget.host.enter(_layout, expanded: _showChecks, listHeight: _placedHeight);
+  }
 
   // The side panel always has room for the checks; the others open on demand.
   bool get _showChecks => _layout == FloatLayout.side || _expanded;
@@ -81,6 +100,8 @@ class FloatPageState extends State<FloatPage> {
         if (!ok && mounted) setState(() => untyped.add(text.trim()));
       });
     }
+    // The list grew or shrank: fit the window to it.
+    if (_showChecks && _listHeight != _placedHeight) unawaited(_place());
     // Nothing left to check: close the list again.
     if (_expanded && session.toReview.isEmpty && untyped.isEmpty) unawaited(_setExpanded(false));
     setState(() {});
@@ -89,13 +110,13 @@ class FloatPageState extends State<FloatPage> {
   Future<void> _setExpanded(bool value) async {
     if (_expanded == value) return;
     setState(() => _expanded = value);
-    await widget.host.enter(_layout, expanded: _showChecks);
+    await _place();
   }
 
   Future<void> _setLayout(FloatLayout layout) async {
     s.settings.floatLayout = layout;
     setState(() => _layout = layout);
-    await widget.host.enter(layout, expanded: _showChecks);
+    await _place();
   }
 
   Future<void> _start() async {
@@ -212,7 +233,8 @@ class FloatPageState extends State<FloatPage> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(color: rad.review, borderRadius: BorderRadius.circular(12)),
-              child: Text('$count to check', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF1A1206))),
+              child: Text('$count to check',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF1A1206) : Colors.white)),
             ),
           );
     final menu = PopupMenuButton<Object>(

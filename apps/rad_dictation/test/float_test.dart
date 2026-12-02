@@ -16,7 +16,7 @@ class FakeHost implements FloatHost {
   var left = false;
   var canType = true;
   @override
-  Future<void> enter(FloatLayout layout, {required bool expanded}) async => entered.add((layout, expanded));
+  Future<void> enter(FloatLayout layout, {required bool expanded, double listHeight = 160}) async => entered.add((layout, expanded));
   @override
   Future<void> leave() async => left = true;
   @override
@@ -144,12 +144,19 @@ void main() {
 
   test('window positions stay on the screen for every layout', () {
     const screen = Rect.fromLTWH(0, 0, 1920, 1040);
-    for (final layout in FloatLayout.values) {
-      for (final expanded in [false, true]) {
-        final r = floatBounds(layout, expanded: expanded, screen: screen);
-        expect(screen.contains(r.topLeft) && r.right <= screen.right && r.bottom <= screen.bottom, isTrue, reason: '$layout $expanded');
+    // Full HD, Full HD at 150% scaling, a small laptop, a very small screen, and a second monitor to the right.
+    for (final area in const [screen, Rect.fromLTWH(0, 0, 1280, 680), Rect.fromLTWH(0, 0, 1366, 728), Rect.fromLTWH(0, 0, 800, 560), Rect.fromLTWH(1920, 0, 1600, 860)]) {
+      for (final layout in FloatLayout.values) {
+        for (final expanded in [false, true]) {
+          for (final list in [0.0, 120.0, 5000.0]) {
+            final r = floatBounds(layout, expanded: expanded, screen: area, listHeight: list);
+            expect(r.left >= area.left && r.top >= area.top && r.right <= area.right && r.bottom <= area.bottom, isTrue, reason: '$layout $expanded $list on $area: $r');
+          }
+        }
       }
     }
+    // A long list never takes more than about half the screen.
+    expect(floatBounds(FloatLayout.bar, expanded: true, screen: screen, listHeight: 5000).height, lessThan(screen.height * 0.6));
     expect(floatBounds(FloatLayout.strip, expanded: false, screen: screen).width, 1920);
     expect(floatBounds(FloatLayout.side, expanded: false, screen: screen).height, 1040);
   });

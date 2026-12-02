@@ -23,8 +23,8 @@ enum FloatLayout {
 /// working in.
 abstract interface class FloatHost {
   /// Shrinks the app's window to the floating [layout]. [expanded] adds room
-  /// for the list of words to check.
-  Future<void> enter(FloatLayout layout, {required bool expanded});
+  /// for the list of words to check, [listHeight] tall.
+  Future<void> enter(FloatLayout layout, {required bool expanded, double listHeight = 160});
 
   /// Restores the normal window.
   Future<void> leave();
@@ -37,20 +37,28 @@ abstract interface class FloatHost {
   String? get targetTitle;
 }
 
-/// Window sizes for each layout, on a screen whose usable area is [screen].
-Rect floatBounds(FloatLayout layout, {required bool expanded, required Rect screen}) {
+/// Window position and size for each layout, on a screen whose usable area
+/// is [screen] (in logical pixels, so Windows display scaling is already
+/// taken into account). [listHeight] is the room the list of words to check
+/// needs; the window never takes more than half the screen's height for it,
+/// and never grows wider than the screen.
+Rect floatBounds(FloatLayout layout, {required bool expanded, required Rect screen, double listHeight = 160}) {
+  const margin = 24.0, barHeight = 76.0;
+  final list = expanded ? listHeight.clamp(70.0, screen.height / 2) + 16 : 0.0;
+  double width(double wanted) => wanted > screen.width - 2 * margin ? screen.width - 2 * margin : wanted;
   switch (layout) {
     case FloatLayout.pill:
-      final size = expanded ? const Size(620, 320) : const Size(300, 76);
-      return Rect.fromLTWH(screen.right - size.width - 24, screen.top + 24, size.width, size.height);
+      final w = width(expanded ? 620 : 300), h = barHeight + list;
+      return Rect.fromLTWH(screen.right - w - margin, screen.top + margin, w, h);
     case FloatLayout.bar:
-      final size = Size(620, expanded ? 320 : 76);
-      return Rect.fromLTWH(screen.left + (screen.width - size.width) / 2, screen.bottom - size.height - 24, size.width, size.height);
+      final w = width(620), h = barHeight + list;
+      return Rect.fromLTWH(screen.left + (screen.width - w) / 2, screen.bottom - h - margin, w, h);
     case FloatLayout.side:
-      return Rect.fromLTWH(screen.right - 300, screen.top, 300, screen.height);
+      final w = screen.width < 1100 ? 260.0 : 300.0;
+      return Rect.fromLTWH(screen.right - w, screen.top, w, screen.height);
     case FloatLayout.strip:
-      final height = expanded ? 250.0 : 72.0;
-      return Rect.fromLTWH(screen.left, screen.bottom - height, screen.width, height);
+      final h = 72 + list;
+      return Rect.fromLTWH(screen.left, screen.bottom - h, screen.width, h);
   }
 }
 
@@ -58,7 +66,7 @@ Rect floatBounds(FloatLayout layout, {required bool expanded, required Rect scre
 /// nothing can be typed into other programs.
 class NoFloatHost implements FloatHost {
   @override
-  Future<void> enter(FloatLayout layout, {required bool expanded}) async {}
+  Future<void> enter(FloatLayout layout, {required bool expanded, double listHeight = 160}) async {}
   @override
   Future<void> leave() async {}
   @override
@@ -170,7 +178,7 @@ class WindowsFloatHost implements FloatHost {
   }
 
   @override
-  Future<void> enter(FloatLayout layout, {required bool expanded}) async {
+  Future<void> enter(FloatLayout layout, {required bool expanded, double listHeight = 160}) async {
     _normalBounds ??= await windowManager.getBounds();
     if (_ownWindow == 0) {
       // The app is in front while the user presses the button that starts floating mode.
@@ -182,7 +190,7 @@ class WindowsFloatHost implements FloatHost {
     final size = display.visibleSize ?? display.size;
     await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
     await windowManager.setMinimumSize(const Size(200, 60));
-    await windowManager.setBounds(floatBounds(layout, expanded: expanded, screen: origin & size));
+    await windowManager.setBounds(floatBounds(layout, expanded: expanded, screen: origin & size, listHeight: listHeight));
     await windowManager.setAlwaysOnTop(true);
     _setNoActivate(true);
     _watch ??= Timer.periodic(const Duration(milliseconds: 300), (_) => _noteForeground());
