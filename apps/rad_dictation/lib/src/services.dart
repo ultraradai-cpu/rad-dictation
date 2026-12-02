@@ -61,6 +61,7 @@ class AppSettings {
       if (id is String && id.isNotEmpty) _microphone = InputDevice(id: id, label: label is String ? label : id);
       if (j['dark'] is bool) dark.value = j['dark']! as bool;
       _floatLayout = FloatLayout.values.where((l) => l.name == j['floatLayout']).firstOrNull ?? FloatLayout.pill;
+      _floatPlacement = FloatPlacement.fromJson(j['floatPlacement']);
     } on Object {
       // A damaged settings file only loses the choices; the defaults apply.
     }
@@ -91,10 +92,18 @@ class AppSettings {
     _save();
   }
 
+  /// Where the user put the floating window.
+  FloatPlacement get floatPlacement => _floatPlacement;
+  FloatPlacement _floatPlacement = const FloatPlacement();
+  set floatPlacement(FloatPlacement placement) {
+    _floatPlacement = placement;
+    _save();
+  }
+
   void _save() {
     final device = _microphone;
     _file.writeAsStringSync(
-      jsonEncode({'dark': dark.value, 'floatLayout': _floatLayout.name, if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
+      jsonEncode({'dark': dark.value, 'floatLayout': _floatLayout.name, 'floatPlacement': _floatPlacement.toJson(), if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
       flush: true,
     );
   }

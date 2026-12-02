@@ -26,6 +26,8 @@ class FakeHost implements FloatHost {
   }
 
   @override
+  Widget dragArea({required Widget child}) => child;
+  @override
   String? get targetTitle => 'Other program';
 }
 
@@ -159,5 +161,45 @@ void main() {
     expect(floatBounds(FloatLayout.bar, expanded: true, screen: screen, listHeight: 5000).height, lessThan(screen.height * 0.6));
     expect(floatBounds(FloatLayout.strip, expanded: false, screen: screen).width, 1920);
     expect(floatBounds(FloatLayout.side, expanded: false, screen: screen).height, 1040);
+  });
+
+  test('a spot the user dragged the window to is kept, and pulled back onto the screen if needed', () {
+    const screen = Rect.fromLTWH(0, 0, 1920, 1040);
+    var placement = const FloatPlacement().moved(FloatLayout.pill, const Offset(400, 300));
+    expect(floatBounds(FloatLayout.pill, expanded: false, screen: screen, placement: placement).topLeft, const Offset(400, 300));
+    // The bar was not moved, so it stays where it starts.
+    expect(floatBounds(FloatLayout.bar, expanded: false, screen: screen, placement: placement), floatBounds(FloatLayout.bar, expanded: false, screen: screen));
+    // Dragged near the corner, then the list opens or the screen gets smaller: still fully visible.
+    placement = placement.moved(FloatLayout.pill, const Offset(1800, 1000));
+    for (final area in const [screen, Rect.fromLTWH(0, 0, 1280, 680)]) {
+      final r = floatBounds(FloatLayout.pill, expanded: true, screen: area, placement: placement);
+      expect(r.right <= area.right && r.bottom <= area.bottom && r.left >= area.left && r.top >= area.top, isTrue, reason: '$r on $area');
+    }
+  });
+
+  test('the side panel and the strip can be fixed to either edge, and the choice survives a restart', () {
+    const screen = Rect.fromLTWH(0, 0, 1920, 1040);
+    final placement = const FloatPlacement().withEdges(sideOnLeft: true, stripOnTop: true).moved(FloatLayout.bar, const Offset(10, 20));
+    expect(floatBounds(FloatLayout.side, expanded: false, screen: screen, placement: placement).left, 0);
+    expect(floatBounds(FloatLayout.strip, expanded: false, screen: screen, placement: placement).top, 0);
+    final again = FloatPlacement.fromJson(placement.toJson());
+    expect(again.sideOnLeft && again.stripOnTop, isTrue);
+    expect(again.positions[FloatLayout.bar], const Offset(10, 20));
+    expect(FloatPlacement.fromJson('nonsense').positions, isEmpty);
+  });
+
+  testWidgets('the pill has a grip to drag it by, and the side panel offers the other edge', (tester) async {
+    await open(tester, fast: '', recheck: '', size: const Size(900, 700));
+    expect(find.byKey(const Key('float-grip')), findsOneWidget);
+    await tester.tap(find.byTooltip('Layout and close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Side panel'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('float-grip')), findsNothing);
+    await tester.tap(find.byTooltip('Layout and close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Move to the left edge'));
+    await tester.pumpAndSettle();
+    expect(services.settings.floatPlacement.sideOnLeft, isTrue);
   });
 }

@@ -239,10 +239,24 @@ class FloatPageState extends State<FloatPage> {
           );
     final menu = PopupMenuButton<Object>(
       tooltip: 'Layout and close',
-      onSelected: (v) => v is FloatLayout ? unawaited(_setLayout(v)) : unawaited(_close()),
+      onSelected: (v) {
+        if (v is FloatLayout) {
+          unawaited(_setLayout(v));
+        } else if (v == 'edge') {
+          final p = s.settings.floatPlacement;
+          s.settings.floatPlacement = _layout == FloatLayout.side ? p.withEdges(sideOnLeft: !p.sideOnLeft) : p.withEdges(stripOnTop: !p.stripOnTop);
+          unawaited(_place());
+        } else {
+          unawaited(_close());
+        }
+      },
       itemBuilder: (context) => [
         for (final l in FloatLayout.values) CheckedPopupMenuItem<Object>(value: l, checked: l == _layout, child: Text(l.label)),
         const PopupMenuDivider(),
+        if (_layout == FloatLayout.side)
+          PopupMenuItem<Object>(value: 'edge', child: Text(s.settings.floatPlacement.sideOnLeft ? 'Move to the right edge' : 'Move to the left edge')),
+        if (_layout == FloatLayout.strip)
+          PopupMenuItem<Object>(value: 'edge', child: Text(s.settings.floatPlacement.stripOnTop ? 'Move to the bottom' : 'Move to the top')),
         const PopupMenuItem<Object>(value: 'close', child: Text('Back to the full window')),
       ],
     );
@@ -265,6 +279,20 @@ class FloatPageState extends State<FloatPage> {
           ),
       ],
     );
+    // A grip to drag the window by. The side panel and the strip are fixed to an edge instead.
+    final grip = _layout == FloatLayout.pill || _layout == FloatLayout.bar
+        ? Tooltip(
+            message: 'Drag to move',
+            child: widget.host.dragArea(
+              child: SizedBox(
+                key: const Key('float-grip'),
+                width: 22,
+                height: 52,
+                child: Icon(Icons.drag_indicator, size: 20, color: rad.muted),
+              ),
+            ),
+          )
+        : const SizedBox.shrink();
     final level = _recording && _mic != null
         ? SizedBox(width: 40, child: ValueListenableBuilder<double>(valueListenable: _mic!.level, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 6)))
         : const SizedBox.shrink();
@@ -284,7 +312,7 @@ class FloatPageState extends State<FloatPage> {
     } else {
       final bar = SizedBox(
         height: 52,
-        child: Row(children: [mic, const SizedBox(width: 12), level, const SizedBox(width: 12), Expanded(child: words), const SizedBox(width: 8), badge, menu]),
+        child: Row(children: [grip, mic, const SizedBox(width: 12), level, const SizedBox(width: 12), Expanded(child: words), const SizedBox(width: 8), badge, menu]),
       );
       body = _showChecks ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(child: _checks()), const Divider(height: 16), bar]) : bar;
     }

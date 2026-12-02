@@ -46,7 +46,13 @@ class _HomePageState extends State<HomePage> {
           TextButton.icon(
             key: const Key('open-float'),
             onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FloatPage(services: s, host: platformFloatHost())));
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FloatPage(
+                        services: s,
+                        host: platformFloatHost(
+                          placement: () => s.settings.floatPlacement,
+                          onMoved: (layout, to) => s.settings.floatPlacement = s.settings.floatPlacement.moved(layout, to),
+                        ),
+                      )));
               if (mounted) setState(() {});
             },
             icon: const Icon(Icons.picture_in_picture_alt_outlined),

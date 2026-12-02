@@ -37,6 +37,8 @@ class StageHost implements FloatHost {
   }
 
   @override
+  Widget dragArea({required Widget child}) => child;
+  @override
   String? get targetTitle => 'Report editor';
 }
 
