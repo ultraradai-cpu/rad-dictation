@@ -104,7 +104,7 @@ void main() {
     await tester.tap(find.byKey(const Key('float-count')));
     await tester.pump();
     expect(host.entered.last, (FloatLayout.pill, true));
-    expect(find.textContaining('Other engine: "right"'), findsOneWidget);
+    expect(find.textContaining('the other engine heard "right"', findRichText: true), findsOneWidget);
     await tester.tap(find.text('Seen'));
     await tester.pump();
     expect(find.text('1 to check'), findsNothing);

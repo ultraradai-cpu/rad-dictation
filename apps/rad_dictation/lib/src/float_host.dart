@@ -41,7 +41,7 @@ abstract interface class FloatHost {
 Rect floatBounds(FloatLayout layout, {required bool expanded, required Rect screen}) {
   switch (layout) {
     case FloatLayout.pill:
-      final size = expanded ? const Size(620, 320) : const Size(330, 76);
+      final size = expanded ? const Size(620, 320) : const Size(300, 76);
       return Rect.fromLTWH(screen.right - size.width - 24, screen.top + 24, size.width, size.height);
     case FloatLayout.bar:
       final size = Size(620, expanded ? 320 : 76);
@@ -49,7 +49,7 @@ Rect floatBounds(FloatLayout layout, {required bool expanded, required Rect scre
     case FloatLayout.side:
       return Rect.fromLTWH(screen.right - 300, screen.top, 300, screen.height);
     case FloatLayout.strip:
-      final height = expanded ? 300.0 : 72.0;
+      final height = expanded ? 250.0 : 72.0;
       return Rect.fromLTWH(screen.left, screen.bottom - height, screen.width, height);
   }
 }

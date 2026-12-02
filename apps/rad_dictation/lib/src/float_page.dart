@@ -170,11 +170,22 @@ class FloatPageState extends State<FloatPage> {
     return title == null ? 'Listening' : 'Typing into: $title';
   }
 
+  // The pill has room for a word or two only.
+  String get _shortStatus {
+    if (_error != null) return 'Problem';
+    if (_loading) return 'Loading...';
+    if (_finishing) return 'Finishing...';
+    return _recording ? 'Listening' : 'Ready';
+  }
+
+  int get _doubts => session.toReview.fold(0, (n, s) => n + (s.flags.isEmpty ? 1 : s.flags.length));
+
   @override
   Widget build(BuildContext context) {
     final rad = context.rad;
     final vertical = _layout == FloatLayout.side;
-    final count = session.toReview.length + (untyped.isEmpty ? 0 : 1);
+    final count = _doubts + (untyped.isEmpty ? 0 : 1);
+    final compact = _layout == FloatLayout.pill && !_showChecks;
     final mic = SizedBox(
       width: 52,
       height: 52,
@@ -217,8 +228,12 @@ class FloatPageState extends State<FloatPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(_status, maxLines: vertical ? 3 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _error != null ? rad.critical : null)),
-        if (_layout != FloatLayout.pill || _showChecks)
+        Tooltip(
+          message: _status,
+          child: Text(compact ? _shortStatus : _status,
+              maxLines: vertical ? 3 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _error != null ? rad.critical : null)),
+        ),
+        if (!compact)
           Text(
             session.liveText.isEmpty ? 'A sentence is typed about a second after you pause.' : session.liveText,
             key: const Key('float-live'),
@@ -266,49 +281,78 @@ class FloatPageState extends State<FloatPage> {
     final review = session.toReview;
     final small = TextStyle(fontSize: 12, color: rad.muted);
     if (review.isEmpty && untyped.isEmpty) return Center(child: Text('Nothing to check.', style: small));
-    return ListView(
+    final across = _layout == FloatLayout.strip; // the strip is wide and low: cards go side by side
+    final cards = [
+      if (untyped.isNotEmpty)
+        Container(
+          width: across ? 380 : null,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: rad.card, border: Border.all(color: rad.critical), borderRadius: BorderRadius.circular(10)),
+          child: Row(
+            children: [
+              Expanded(child: Text('Could not type into the other program. ${untyped.length} sentence(s) are kept here.', style: const TextStyle(fontSize: 13))),
+              FilledButton(key: const Key('float-copy'), onPressed: _copyUntyped, child: const Text('Copy')),
+            ],
+          ),
+        ),
+      for (final sentence in review) _doubtCard(sentence, width: across ? 380 : null),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (untyped.isNotEmpty)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: rad.card, border: Border.all(color: rad.critical), borderRadius: BorderRadius.circular(10)),
-            child: Row(
+        Text('Already typed. If a word is wrong, correct it in the other program.', style: small),
+        const SizedBox(height: 8),
+        Expanded(
+          child: across
+              ? ListView.separated(scrollDirection: Axis.horizontal, itemCount: cards.length, separatorBuilder: (_, _) => const SizedBox(width: 8), itemBuilder: (_, i) => Align(alignment: Alignment.topLeft, child: cards[i]))
+              : ListView.separated(itemCount: cards.length, separatorBuilder: (_, _) => const SizedBox(height: 8), itemBuilder: (_, i) => cards[i]),
+        ),
+      ],
+    );
+  }
+
+  Widget _doubtCard(SessionSentence sentence, {double? width}) {
+    final rad = context.rad;
+    String kept(MergeDecision f) => f.chosen == Chosen.rechecked ? f.rechecked : f.heard;
+    String other(MergeDecision f) => f.chosen == Chosen.rechecked ? f.heard : f.rechecked;
+    return Container(
+      width: width,
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: rad.card,
+        border: Border.all(color: sentence.hasCritical ? rad.critical : rad.review),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(child: Text('Could not type into the other program. ${untyped.length} sentence(s) are kept here.', style: const TextStyle(fontSize: 13))),
-                FilledButton(key: const Key('float-copy'), onPressed: _copyUntyped, child: const Text('Copy')),
+                if (sentence.flags.isEmpty) Text(sentence.suggestion ?? sentence.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                for (final f in sentence.flags)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(
+                          text: kept(f).isEmpty ? 'left out' : kept(f),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: f.importance == Importance.critical ? rad.critical : rad.review),
+                        ),
+                        TextSpan(
+                          text: other(f).isEmpty ? '   the other engine heard nothing here' : '   the other engine heard "${other(f)}"',
+                          style: TextStyle(fontSize: 12, color: rad.muted),
+                        ),
+                      ]),
+                    ),
+                  ),
               ],
             ),
           ),
-        for (final sentence in review)
-          for (final f in sentence.flags)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-              decoration: BoxDecoration(
-                color: rad.card,
-                border: Border.all(color: f.importance == Importance.critical ? rad.critical : rad.review),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          (f.chosen == Chosen.rechecked ? f.rechecked : f.heard).isEmpty ? 'Nothing written' : (f.chosen == Chosen.rechecked ? f.rechecked : f.heard),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                        ),
-                        Text('Other engine: "${f.chosen == Chosen.rechecked ? f.heard : f.rechecked}". Already typed; fix it in the other program if wrong.', style: small),
-                      ],
-                    ),
-                  ),
-                  if (f == sentence.flags.last) TextButton(onPressed: () => session.markReviewed(sentence.number), child: const Text('Seen')),
-                ],
-              ),
-            ),
-      ],
+          TextButton(onPressed: () => session.markReviewed(sentence.number), child: const Text('Seen')),
+        ],
+      ),
     );
   }
 }
