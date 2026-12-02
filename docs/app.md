@@ -84,3 +84,26 @@ new screen with pictures taken.
 program, finding the target window and sending keystrokes are written against the Windows interface without ever
 having run. Expect the first trial to show faults. Programs running as administrator will not accept keystrokes from
 an app that is not.
+
+## Layout and display check (3 Dec 2026)
+
+`apps/rad_dictation/test/layout_stress_test.dart` renders every screen and every floating-window state at six window
+sizes (1000x620 up to 1920x1040, which covers full HD at 100%, 125% and 150% scaling), at text size 100% and 130%,
+in light and dark, with long names, long study titles, 30 reports and many words to check. It fails on any part of a
+screen that does not fit, on a floating window that goes off the screen, and on anything in the floating window that
+would pop up (a tip, menu, list or message would be cut off by the small window). Text is measured with Liberation
+Sans, which has Arial's letter widths.
+
+Result: 372 combinations, 0 problems, after these fixes:
+- The report screen's top bar ran 278 pixels off a 1024-wide window, hiding Sign/Reopen. On narrow windows Copy and the
+  colour switch now move into the menu and a long signer's name is shortened.
+- The floating window's tips and menu were cut off on Windows (found by the founder). The menu now opens inside the
+  window; the floating window has no tips.
+- The floating window always opened on the main monitor; it now opens on the monitor the app is on.
+- Floating mode left the main window shrinkable to 200x60, and the main window had no minimum. Minimum now 1000x620.
+- The floating window could be resized by its edges; it no longer can.
+
+Colour contrast: 36 text/background pairs in both schemes, all at least 4.5:1 (lowest 5.3:1).
+
+Not covered: real Windows behaviour (multiple monitors with different scaling, focus after typing into another
+program, programs running as administrator), and screens below 1000x620.
