@@ -65,7 +65,7 @@ class FloatPageState extends State<FloatPage> {
   void initState() {
     super.initState();
     _layout = s.settings.floatLayout;
-    report = s.store.create(s.newReportId());
+    report = s.store.create(s.newReportId(null, 'f'));
     session = DictationSession(
       report: report,
       controller: _controller(_Silent(), _Silent()),
@@ -101,6 +101,7 @@ class FloatPageState extends State<FloatPage> {
 
   @override
   void dispose() {
+    s.discardIfEmpty(report.id);
     session.onChange = null;
     unawaited(_mic?.stop());
     super.dispose();
@@ -155,12 +156,12 @@ class FloatPageState extends State<FloatPage> {
     final Engines engines;
     try {
       engines = await s.engines();
-    } on Object catch (e) {
+    } on Object {
       if (mounted) {
         setState(() {
           _loading = false;
           _error = s.models.allInstalled
-              ? 'The speech models could not be loaded: $e'
+              ? 'The speech models could not be loaded. Open Speech models and download them again.'
               : 'Install the speech models in the full window first.';
         });
       }
@@ -181,8 +182,8 @@ class FloatPageState extends State<FloatPage> {
     });
     try {
       await session.run(source);
-    } on Object catch (e) {
-      _error = '$e';
+    } on Object {
+      _error = 'The microphone could not be used. Check that it is connected and that Windows allows this app to use it (Settings, Privacy, Microphone).';
     }
     await _mic?.stop();
     if (mounted) {
@@ -297,8 +298,8 @@ class FloatPageState extends State<FloatPage> {
       key: const Key('float-menu'),
       onPressed: _toggleMenu,
       isSelected: _menuOpen,
-      icon: Icon(Icons.more_vert, color: rad.muted),
-      selectedIcon: Icon(Icons.close, color: rad.muted),
+      icon: Icon(Icons.more_vert, color: rad.muted, semanticLabel: 'Layout and close'),
+      selectedIcon: Icon(Icons.close, color: rad.muted, semanticLabel: 'Close the layout list'),
     );
     final status = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,7 +338,7 @@ class FloatPageState extends State<FloatPage> {
                 key: const Key('float-grip'),
                 width: 20,
                 height: 48,
-                child: Icon(Icons.drag_indicator, size: 18, color: rad.muted),
+                child: Icon(Icons.drag_indicator, size: 18, color: rad.muted, semanticLabel: 'Drag to move the window'),
               ),
             ),
           )

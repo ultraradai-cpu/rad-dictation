@@ -18,7 +18,9 @@ import 'models.dart';
 /// Keeps the key that encrypts reports. The real one uses the operating
 /// system's protected storage (Windows Credential Manager).
 abstract interface class KeyStore {
-  Future<Uint8List> journalKey();
+  /// The stored key, or null when there is none.
+  Future<Uint8List?> read();
+  Future<void> write(Uint8List key);
 }
 
 class SecureKeyStore implements KeyStore {
@@ -26,13 +28,13 @@ class SecureKeyStore implements KeyStore {
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   @override
-  Future<Uint8List> journalKey() async {
+  Future<Uint8List?> read() async {
     final stored = await _storage.read(key: _name);
-    if (stored != null) return base64.decode(stored);
-    final key = AesGcmLineCipher.newKey();
-    await _storage.write(key: _name, value: base64.encode(key));
-    return key;
+    return stored == null ? null : Uint8List.fromList(base64.decode(stored));
   }
+
+  @override
+  Future<void> write(Uint8List key) => _storage.write(key: _name, value: base64.encode(key));
 }
 
 /// A fixed key, for tests only.
@@ -40,7 +42,56 @@ class FixedKeyStore implements KeyStore {
   FixedKeyStore(this.key);
   final Uint8List key;
   @override
-  Future<Uint8List> journalKey() async => key;
+  Future<Uint8List?> read() async => key;
+  @override
+  Future<void> write(Uint8List key) async {}
+}
+
+/// A key kept in memory, for tests.
+class MemoryKeyStore implements KeyStore {
+  Uint8List? saved;
+  @override
+  Future<Uint8List?> read() async => saved;
+  @override
+  Future<void> write(Uint8List key) async => saved = key;
+
+  /// Puts back a key from its recovery code.
+  Future<void> restore(String code) => write(keyFromRecoveryCode(code));
+}
+
+/// The key as a code the radiologist can write down or print: 64 letters and
+/// digits in groups of four, then a four-character check so a typing mistake
+/// is caught.
+String recoveryCode(Uint8List key) {
+  final hex = [for (final b in key) b.toRadixString(16).padLeft(2, '0')].join().toUpperCase();
+  final check = (key.fold<int>(0, (a, b) => (a * 31 + b) & 0xFFFF)).toRadixString(16).padLeft(4, '0').toUpperCase();
+  final all = '$hex$check';
+  return [for (var i = 0; i < all.length; i += 4) all.substring(i, i + 4)].join('-');
+}
+
+/// Reverses [recoveryCode]. Spaces, dashes and letter case do not matter.
+Uint8List keyFromRecoveryCode(String code) {
+  final clean = code.toUpperCase().replaceAll(RegExp(r'[^0-9A-F]'), '');
+  if (clean.length != 68) throw const FormatException('A recovery key has 68 letters and digits.');
+  final key = Uint8List.fromList([for (var i = 0; i < 64; i += 2) int.parse(clean.substring(i, i + 2), radix: 16)]);
+  if (recoveryCode(key).replaceAll('-', '') != clean) throw const FormatException('This recovery key has a typing mistake.');
+  return key;
+}
+
+/// The app is already open on this computer. A second copy writing the same
+/// files would make reports unreadable.
+class AlreadyRunning implements Exception {
+  @override
+  String toString() => 'Contrast Vaani is already open on this computer.';
+}
+
+/// Saved reports exist, but the key that opens them is missing or different
+/// (a Windows reset, another Windows account, or a new computer).
+class KeyMissing implements Exception {
+  KeyMissing({required this.wrongKey});
+  final bool wrongKey;
+  @override
+  String toString() => wrongKey ? 'The stored key does not open these reports.' : 'The key that opens these reports is missing.';
 }
 
 /// The two loaded speech engines.
@@ -60,6 +111,7 @@ class AppSettings {
       final id = j['microphoneId'], label = j['microphoneLabel'];
       if (id is String && id.isNotEmpty) _microphone = InputDevice(id: id, label: label is String ? label : id);
       if (j['dark'] is bool) dark.value = j['dark']! as bool;
+      _recoverySeen = j['recoverySeen'] == true;
       _floatLayout = FloatLayout.values.where((l) => l.name == j['floatLayout']).firstOrNull ?? FloatLayout.pill;
       _floatPlacement = FloatPlacement.fromJson(j['floatPlacement']);
     } on Object {
@@ -100,10 +152,18 @@ class AppSettings {
     _save();
   }
 
+  /// True once the radiologist has looked at the recovery key.
+  bool get recoverySeen => _recoverySeen;
+  var _recoverySeen = false;
+  set recoverySeen(bool value) {
+    _recoverySeen = value;
+    _save();
+  }
+
   void _save() {
     final device = _microphone;
     _file.writeAsStringSync(
-      jsonEncode({'dark': dark.value, 'floatLayout': _floatLayout.name, 'floatPlacement': _floatPlacement.toJson(), if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
+      jsonEncode({'dark': dark.value, 'recoverySeen': _recoverySeen, 'floatLayout': _floatLayout.name, 'floatPlacement': _floatPlacement.toJson(), if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
       flush: true,
     );
   }
@@ -121,6 +181,9 @@ class AppServices {
     required this.models,
     required this.checkVocabulary,
     required this.settings,
+    required this.keyStore,
+    required this.dataLock,
+    this.startupWarnings = const [],
     this.engineLoader,
   });
 
@@ -133,6 +196,16 @@ class AppServices {
   final ModelManager models;
   final CheckVocabulary checkVocabulary;
   final AppSettings settings;
+  final KeyStore keyStore;
+
+  /// Things the radiologist should know about that happened while starting,
+  /// such as a damaged word list that was set aside.
+  final List<String> startupWarnings;
+
+  /// Held while the app runs, so a second copy cannot open the same data.
+  final RandomAccessFile dataLock;
+  static final Set<String> _openHere = {};
+
   /// Replaces the real model loading. For tests.
   final Future<Engines> Function()? engineLoader;
   Future<Engines>? _engines;
@@ -140,12 +213,85 @@ class AppServices {
   static Future<AppServices> start({KeyStore? keyStore, Directory? dataDirectory, Future<Engines> Function()? engineLoader}) async {
     final dir = dataDirectory ?? Directory(p.join((await getApplicationSupportDirectory()).path, 'data'));
     dir.createSync(recursive: true);
-    final cipher = AesGcmLineCipher(await (keyStore ?? SecureKeyStore()).journalKey());
+    final keys = keyStore ?? SecureKeyStore();
+
+    // One copy of the app per data folder: two writers make a report unreadable.
+    final where = dir.absolute.path;
+    if (_openHere.contains(where)) throw AlreadyRunning();
+    final lock = File(p.join(dir.path, 'app.lock')).openSync(mode: FileMode.write);
+    try {
+      lock.lockSync(FileLock.exclusive);
+    } on FileSystemException {
+      lock.closeSync();
+      throw AlreadyRunning();
+    }
+    _openHere.add(where);
+    try {
+      return await _open(dir, keys, lock, engineLoader);
+    } on Object {
+      _openHere.remove(where);
+      lock.unlockSync();
+      lock.closeSync();
+      rethrow;
+    }
+  }
+
+  static Future<AppServices> _open(Directory dir, KeyStore keys, RandomAccessFile lock, Future<Engines> Function()? engineLoader) async {
+    // The key: never replace a missing key while there is data that needs it.
+    final check = File(p.join(dir.path, 'key.check'));
+    final hasData = check.existsSync() ||
+        File(p.join(dir.path, 'my_words.journal')).existsSync() ||
+        File(p.join(dir.path, 'my_corrections.journal')).existsSync() ||
+        (Directory(p.join(dir.path, 'reports')).existsSync() && Directory(p.join(dir.path, 'reports')).listSync().isNotEmpty);
+    var key = await keys.read();
+    if (key == null) {
+      if (hasData) throw KeyMissing(wrongKey: false);
+      key = AesGcmLineCipher.newKey();
+      await keys.write(key);
+    }
+    final cipher = AesGcmLineCipher(key);
+    const marker = 'contrast-vaani-key-check';
+    if (check.existsSync()) {
+      try {
+        if (cipher.open(check.readAsStringSync().trim(), context: 'key-check') != marker) throw const FormatException('');
+      } on FormatException {
+        throw KeyMissing(wrongKey: true);
+      }
+    } else {
+      // Older data without a check file: the first line of an existing journal decides.
+      for (final name in ['my_words.journal', 'my_corrections.journal']) {
+        final f = File(p.join(dir.path, name));
+        final first = f.existsSync() ? f.readAsLinesSync().where((l) => l.trim().isNotEmpty).firstOrNull : null;
+        if (first == null) continue;
+        try {
+          cipher.open(first, context: name == 'my_words.journal' ? 'personal-words:0' : 'corrections:0');
+        } on FormatException {
+          throw KeyMissing(wrongKey: true);
+        }
+      }
+      check.writeAsStringSync(cipher.seal(marker, context: 'key-check'), flush: true);
+    }
+
+    // A damaged side file is set aside, so it cannot lock the radiologist out of every report.
+    final warnings = <String>[];
+    T openOrSetAside<T>(String name, String what, T Function(File) open) {
+      final f = File(p.join(dir.path, name));
+      try {
+        return open(f);
+      } on FormatException {
+        final stamp = DateTime.now().toIso8601String().replaceAll(RegExp(r'[^0-9]'), '').substring(0, 14);
+        f.renameSync('${f.path}.damaged-$stamp');
+        warnings.add('Your $what was damaged and has been set aside (kept as $name.damaged-$stamp). It starts again empty.');
+        return open(f);
+      }
+    }
+
+    final words = openOrSetAside('my_words.journal', 'word list', (f) => PersonalWords.open(f, cipher: cipher));
+    final corrections = openOrSetAside('my_corrections.journal', 'list of corrections', (f) => Corrections.open(f, cipher: cipher));
 
     Future<Set<String>> list(String name) async =>
         const LineSplitter().convert(await rootBundle.loadString('assets/lexicon/$name')).map((l) => l.trim().toLowerCase()).where((l) => l.isNotEmpty).toSet();
     final base = SetLexicon(medical: await list('medical.txt'), ordinary: await list('english.txt'), phrases: await list('phrases.txt'));
-    final words = PersonalWords.open(File(p.join(dir.path, 'my_words.journal')), cipher: cipher);
 
     final starter = jsonDecode(await rootBundle.loadString('assets/templates/starter.json')) as Map<String, Object?>;
     final templates = [
@@ -156,14 +302,51 @@ class AppServices {
       dataDirectory: dir,
       store: ReportStore(Directory(p.join(dir.path, 'reports')), cipher: cipher),
       words: words,
-      corrections: Corrections.open(File(p.join(dir.path, 'my_corrections.journal')), cipher: cipher),
+      corrections: corrections,
       lexicon: PersonalLexicon(base, words),
       templates: templates,
       models: ModelManager(Directory(p.join(dir.path, 'models'))),
       checkVocabulary: CheckVocabulary.fromJson((jsonDecode(await rootBundle.loadString('assets/lexicon/check_vocabulary.json')) as Map).cast<String, Object?>()),
       settings: AppSettings(File(p.join(dir.path, 'settings.json'))),
+      keyStore: keys,
+      dataLock: lock,
+      startupWarnings: warnings,
       engineLoader: engineLoader,
     );
+  }
+
+  /// Lets go of the data folder. The app does this when it closes.
+  void close() {
+    _openHere.remove(dataDirectory.absolute.path);
+    try {
+      dataLock.unlockSync();
+      dataLock.closeSync();
+    } on FileSystemException {
+      // already released
+    }
+  }
+
+  /// The recovery key for this computer's reports.
+  Future<String> recoveryKey() async => recoveryCode((await keyStore.read())!);
+
+  final Map<String, ((DateTime, int), Object)> _summaries = {};
+
+  /// A summary made by [make], reused until the report changes on disk.
+  T summary<T extends Object>(String id, T Function() make) {
+    final stamp = store.stamp(id);
+    final known = _summaries[id];
+    if (known != null && known.$1 == stamp && known.$2 is T) return known.$2 as T;
+    final made = make();
+    _summaries[id] = (stamp, made);
+    return made;
+  }
+
+  /// Removes the report if nothing was ever written in it. Returns true if it was removed.
+  bool discardIfEmpty(String id) {
+    if (!store.exists(id) || store.stamp(id).$2 > 0) return false;
+    store.deleteEmpty(id);
+    _summaries.remove(id);
+    return true;
   }
 
   /// Loads the speech models the first time, then returns the same engines.
@@ -189,11 +372,12 @@ class AppServices {
     }
   }
 
-  /// A new report id from the time, e.g. `r-20261201-101502`.
-  String newReportId([DateTime? now]) {
+  /// A new report id from the time, e.g. `r-20261201-101502`. Reports
+  /// dictated into another program start with `f-` instead.
+  String newReportId([DateTime? now, String prefix = 'r']) {
     final t = now ?? DateTime.now();
     String two(int v) => v.toString().padLeft(2, '0');
-    final base = 'r-${t.year}${two(t.month)}${two(t.day)}-${two(t.hour)}${two(t.minute)}${two(t.second)}';
+    final base = '$prefix-${t.year}${two(t.month)}${two(t.day)}-${two(t.hour)}${two(t.minute)}${two(t.second)}';
     var id = base;
     for (var i = 2; store.exists(id); i++) {
       id = '$base-$i';

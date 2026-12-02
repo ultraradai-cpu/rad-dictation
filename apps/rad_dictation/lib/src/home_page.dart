@@ -5,6 +5,7 @@ import 'brand.dart';
 import 'float_host.dart';
 import 'float_page.dart';
 import 'mic_page.dart';
+import 'recovery_page.dart';
 import 'report_page.dart';
 import 'services.dart';
 import 'setup_page.dart';
@@ -24,6 +25,9 @@ class ReportSummary {
   });
 
   final String id;
+
+  /// Dictated into another program from the floating window, so never signed here.
+  bool get typedElsewhere => id.startsWith('f-');
 
   /// The study, taken from the first sentence of the technique or findings.
   final String title;
@@ -45,7 +49,7 @@ class ReportSummary {
 
   /// When the report was started, from its id (`r-20261201-101502`).
   static DateTime? startedFromId(String id) {
-    final m = RegExp(r'^r-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})')
+    final m = RegExp(r'^[rf]-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})')
         .firstMatch(id);
     if (m == null) return null;
     final v = [for (var i = 1; i <= 6; i++) int.parse(m[i]!)];
@@ -124,7 +128,8 @@ class _HomePageState extends State<HomePage> {
 
   void _reload() {
     final list = [
-      for (final id in s.store.list()) ReportSummary.of(s.store, id),
+      // Each report is read once and then only again when its file changes.
+      for (final id in s.store.list()) s.summary(id, () => ReportSummary.of(s.store, id)),
     ]..sort((a, b) => b.changed.compareTo(a.changed));
     setState(() => _reports = list);
   }
@@ -184,16 +189,17 @@ class _HomePageState extends State<HomePage> {
     final shown = [
       for (final r in all)
         if ((_filter == _Filter.all ||
-                (_filter == _Filter.signed) == r.signed) &&
+                (_filter == _Filter.signed && r.signed) ||
+                (_filter == _Filter.drafts && !r.signed && !r.typedElsewhere)) &&
             (q.isEmpty ||
                 '${r.title} ${r.preview} ${r.signedBy ?? ''}'
                     .toLowerCase()
                     .contains(q)))
           r,
     ];
-    final drafts = all.where((r) => !r.signed).length;
+    final drafts = all.where((r) => !r.signed && !r.typedElsewhere).length;
     final now = DateTime.now();
-    final narrow = MediaQuery.sizeOf(context).width < 1100;
+    final narrow = MediaQuery.sizeOf(context).width < 1240;
     void openFloat() => _go(
       FloatPage(
         services: s,
@@ -211,6 +217,7 @@ class _HomePageState extends State<HomePage> {
       ('My words', () => _go(WordsPage(services: s))),
       ('Microphone', () => _go(MicPage(services: s))),
       ('Speech models', () => _go(SetupPage(services: s))),
+      ('Recovery key', () => _go(RecoveryKeyPage(services: s))),
     ];
 
     final rows = <Widget>[];
@@ -273,7 +280,9 @@ class _HomePageState extends State<HomePage> {
                     style: TextStyle(fontSize: 13.5, color: rad.ok),
                   )
                 : Text(
-                    'Draft',
+                    r.typedElsewhere ? 'Typed into another program' : 'Draft',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13.5, color: rad.muted),
                   ),
             Text(
@@ -329,6 +338,11 @@ class _HomePageState extends State<HomePage> {
             onPressed: () => _go(SetupPage(services: s)),
             child: const Text('Speech models'),
           ),
+          TextButton(
+            key: const Key('open-recovery'),
+            onPressed: () => _go(RecoveryKeyPage(services: s)),
+            child: const Text('Recovery key'),
+          ),
         ],
         const SizedBox(width: 12),
         FilledButton.icon(
@@ -341,6 +355,18 @@ class _HomePageState extends State<HomePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          for (final w in s.startupWarnings) ...[
+            QuietNotice(w, warning: true),
+            const SizedBox(height: 10),
+          ],
+          if (!s.settings.recoverySeen && all.isNotEmpty) ...[
+            QuietNotice(
+              'Save your recovery key. Without it, your reports cannot be opened after a Windows reset or on a new computer.',
+              action: 'Show recovery key',
+              onAction: () => _go(RecoveryKeyPage(services: s)),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (!ready) ...[
             QuietNotice(
               'The speech models are not installed. You can type reports now; dictation needs the models.',

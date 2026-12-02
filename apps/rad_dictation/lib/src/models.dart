@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:rad_engine_sherpa/rad_engine_sherpa.dart';
@@ -15,8 +16,15 @@ class ModelSpec {
     required this.url,
     required this.megabytes,
     required this.licence,
+    required this.sha256,
+    required this.bytes,
     this.termsUrl,
   });
+
+  /// The archive's SHA-256 fingerprint and exact size. A download that does not
+  /// match is refused: it is damaged or not the file that was tested.
+  final String sha256;
+  final int bytes;
 
   final SherpaModelKind kind;
   final String title;
@@ -40,6 +48,8 @@ const fastModel = ModelSpec(
   url: '$_base/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2',
   megabytes: 460,
   licence: 'CC BY 4.0',
+  sha256: '6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714',
+  bytes: 482440461,
 );
 
 const recheckModel = ModelSpec(
@@ -50,6 +60,8 @@ const recheckModel = ModelSpec(
   url: '$_base/sherpa-onnx-medasr-ctc-en-int8-2025-12-25.tar.bz2',
   megabytes: 126,
   licence: 'Health AI Developer Foundations terms of use (Google)',
+  sha256: '71eea1debeedce91d7d2c56bafd26c7c765aa26fdfeeb8786a2ec321eaac0241',
+  bytes: 131831040,
   termsUrl: 'https://developers.google.com/health-ai-developer-foundations/terms',
 );
 
@@ -90,6 +102,7 @@ class ModelManager {
         await sink.close();
       }
       onProgress(null);
+      await verifyArchive(archive, spec);
       // Windows 10 and later, and Linux, ship a tar that reads .tar.bz2.
       final result = await Process.run('tar', ['-xf', archive.path, '-C', directory.path]);
       if (result.exitCode != 0) {
@@ -102,5 +115,25 @@ class ModelManager {
       if (client == null) c.close();
       if (archive.existsSync()) archive.deleteSync();
     }
+  }
+}
+
+/// Thrown when a downloaded model is not the file that was tested.
+class ModelCheckFailed implements Exception {
+  ModelCheckFailed(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Checks a downloaded archive's size and fingerprint against [spec].
+Future<void> verifyArchive(File archive, ModelSpec spec) async {
+  final size = await archive.length();
+  if (size != spec.bytes) {
+    throw ModelCheckFailed('The download is incomplete or damaged ($size of ${spec.bytes} bytes). Please try again.');
+  }
+  final digest = await crypto.sha256.bind(archive.openRead()).first;
+  if (digest.toString() != spec.sha256) {
+    throw ModelCheckFailed('The downloaded file is not the model that was tested, so it was not installed.');
   }
 }

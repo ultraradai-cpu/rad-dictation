@@ -29,7 +29,7 @@ class _SetupPageState extends State<SetupPage> {
         if (mounted) setState(() => _progress[spec] = f);
       });
     } on Object catch (e) {
-      _errors[spec] = '$e';
+      _errors[spec] = e is ModelCheckFailed ? e.message : '$e';
     }
     if (mounted) setState(() => _progress.remove(spec));
   }
@@ -120,7 +120,7 @@ class _SetupPageState extends State<SetupPage> {
               ],
               if (_errors[spec] != null) ...[
                 const SizedBox(height: 6),
-                Text('The download did not finish. Check the internet connection and try again.', style: TextStyle(fontSize: 13.5, color: rad.critical)),
+                Text(_errors[spec]!.startsWith('The down') ? _errors[spec]! : 'The download did not finish. Check the internet connection and try again.', style: TextStyle(fontSize: 13.5, color: rad.critical)),
                 Details(_errors[spec]!),
               ],
             ],

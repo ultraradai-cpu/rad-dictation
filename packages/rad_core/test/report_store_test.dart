@@ -96,4 +96,19 @@ void main() {
   test('ids that could escape the folder are refused', () {
     expect(() => store.create('../evil'), throwsArgumentError);
   });
+
+  test('only an empty report can be removed, and its stamp changes when it is edited', () {
+    final dir = Directory.systemTemp.createTempSync('store_delete');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final store = ReportStore(dir);
+    store.create('empty');
+    store.deleteEmpty('empty');
+    expect(store.exists('empty'), isFalse);
+    final r = store.create('full');
+    final before = store.stamp('full');
+    r.append(Section.findings, 'x', source: Source.voice);
+    expect(store.stamp('full'), isNot(before));
+    expect(() => store.deleteEmpty('full'), throwsStateError);
+    expect(store.exists('full'), isTrue);
+  });
 }

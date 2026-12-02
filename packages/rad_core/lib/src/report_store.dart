@@ -56,6 +56,22 @@ class ReportStore {
 
   bool exists(String id) => _file(id).existsSync();
 
+  /// When the report's journal last changed and how long it is, so a caller
+  /// can tell whether a summary it made earlier is still current.
+  (DateTime, int) stamp(String id) {
+    final st = _file(id).statSync();
+    return (st.modified, st.size);
+  }
+
+  /// Removes a report. Only for a report that holds nothing: the app removes
+  /// reports that were opened and left empty. Throws if it holds anything.
+  void deleteEmpty(String id) {
+    final file = _file(id);
+    if (!file.existsSync()) return;
+    if (file.lengthSync() > 0) throw StateError('Report "$id" is not empty and is kept.');
+    file.deleteSync();
+  }
+
   /// Ids of all stored reports.
   List<String> list() => [
         for (final f in directory.listSync().whereType<File>())

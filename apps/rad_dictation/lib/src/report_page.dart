@@ -180,6 +180,8 @@ class ReportPageState extends State<ReportPage> {
 
   @override
   void dispose() {
+    // A report opened and left without a word is not kept.
+    s.discardIfEmpty(report.id);
     _burstTimer?.cancel();
     unawaited(_mic?.stop());
     session.onChange = null;
@@ -297,12 +299,12 @@ class ReportPageState extends State<ReportPage> {
     final Engines engines;
     try {
       engines = await s.engines();
-    } on Object catch (e) {
+    } on Object {
       if (!mounted) return;
       setState(() {
         _loadingModels = false;
         _error = s.models.allInstalled
-            ? 'The speech models could not be loaded: $e'
+            ? 'The speech models could not be loaded. Open Speech models and download them again.'
             : 'The speech models are not installed. Go back and open "Speech models".';
       });
       return;
@@ -335,8 +337,8 @@ class ReportPageState extends State<ReportPage> {
     });
     try {
       await session.run(source);
-    } on Object catch (e) {
-      _error = '$e';
+    } on Object {
+      _error = 'The microphone could not be used. Check that it is connected and that Windows allows this app to use it (Settings, Privacy, Microphone).';
     }
     await _mic?.stop();
     session.dictateAtEnd();
@@ -493,8 +495,10 @@ class ReportPageState extends State<ReportPage> {
       final file = File(p.join(dir.path, '${report.id}.rtf'));
       await file.writeAsString(exportRtf(report), flush: true);
       _say('Saved for Word: ${file.path}');
-    } on Object catch (e) {
-      _say('Could not save: $e');
+    } on Object {
+      _say(
+        'Could not save the Word file. Check that the Documents folder can be written to.',
+      );
     }
   }
 
@@ -587,134 +591,160 @@ class ReportPageState extends State<ReportPage> {
     // On a narrow window the copy button and the colour switch move into the menu.
     final narrow = MediaQuery.sizeOf(context).width < 1200;
     _refreshMarks();
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            const VaaniIcon(size: 26),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Text(
-                signed ? 'Report, signed by ${report.signedBy}' : 'Report',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (!narrow) ...[
-              const SizedBox(width: 16),
-              Icon(Icons.check, size: 14, color: rad.ok),
-              const SizedBox(width: 4),
-              Text(
-                'Saved on this PC',
-                style: TextStyle(fontSize: 12, color: rad.ok),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          if (!narrow) ...[
-            ValueListenableBuilder<bool>(
-              valueListenable: s.settings.dark,
-              builder: (context, dark, _) => SegmentedButton<bool>(
-                showSelectedIcon: false,
-                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                segments: const [
-                  ButtonSegment(value: true, label: Text('Dark')),
-                  ButtonSegment(value: false, label: Text('Light')),
-                ],
-                selected: {dark},
-                onSelectionChanged: (v) => s.settings.setDark(v.first),
-              ),
-            ),
-            const SizedBox(width: 12),
-            OutlinedButton(onPressed: _copy, child: const Text('Copy to RIS')),
-            const SizedBox(width: 8),
-          ],
-          if (signed)
-            OutlinedButton(onPressed: _reopen, child: const Text('Reopen'))
-          else
-            FilledButton(
-              key: const Key('sign'),
-              onPressed: busy ? null : _sign,
-              child: const Text('Sign report'),
-            ),
-          const SizedBox(width: 8),
-          PopupMenuButton<String>(
-            tooltip: 'More',
-            onSelected: (v) => switch (v) {
-              'check' => _runChecks(),
-              'word' => unawaited(_saveRtf()),
-              'redo' => _guard(session.redo),
-              'copy' => unawaited(_copy()),
-              'theme' => s.settings.setDark(!s.settings.dark.value),
-              _ => null,
-            },
-            itemBuilder: (context) => [
-              if (narrow) ...[
-                const PopupMenuItem(value: 'copy', child: Text('Copy to RIS')),
-                PopupMenuItem(
-                  value: 'theme',
-                  child: Text(
-                    s.settings.dark.value ? 'Light screen' : 'Dark screen',
-                  ),
-                ),
-                const PopupMenuDivider(),
-              ],
-              PopupMenuItem(
-                value: 'check',
-                enabled: !busy,
-                child: const Text('Check the report now'),
-              ),
-              const PopupMenuItem(value: 'word', child: Text('Save for Word')),
-              PopupMenuItem(
-                value: 'redo',
-                enabled: report.canRedo && !busy,
-                child: const Text('Redo'),
-              ),
-            ],
-          ),
-          const SizedBox(width: 12),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(color: rad.line),
-        ),
-      ),
-      body: Column(
-        children: [
-          if (_loadNote != null)
-            _Notice(
-              _loadNote!,
-              onClose: () => setState(() => _loadNote = null),
-            ),
-          if (_error != null)
-            _Notice(
-              _error!,
-              error: true,
-              onClose: () => setState(() => _error = null),
-            ),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    // F2 starts and stops dictation from anywhere in the report, like a dictation microphone's button.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.f2): () {
+          if (_recording) {
+            unawaited(_stopRecording());
+          } else if (!signed && !_finishing && !_loadingModels) {
+            unawaited(_startRecording());
+          }
+        },
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Row(
               children: [
-                Expanded(child: _editor(signed)),
-                Container(
-                  width: 340,
-                  decoration: BoxDecoration(
-                    color: rad.panel,
-                    border: Border(left: BorderSide(color: rad.line)),
+                const VaaniIcon(size: 26),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Text(
+                    signed ? 'Report, signed by ${report.signedBy}' : 'Report',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  child: _sidePanel(),
                 ),
+                if (!narrow) ...[
+                  const SizedBox(width: 16),
+                  Icon(Icons.check, size: 14, color: rad.ok),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Saved on this PC',
+                    style: TextStyle(fontSize: 12, color: rad.ok),
+                  ),
+                ],
               ],
             ),
+            actions: [
+              if (!narrow) ...[
+                ValueListenableBuilder<bool>(
+                  valueListenable: s.settings.dark,
+                  builder: (context, dark, _) => SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Dark')),
+                      ButtonSegment(value: false, label: Text('Light')),
+                    ],
+                    selected: {dark},
+                    onSelectionChanged: (v) => s.settings.setDark(v.first),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton(
+                  onPressed: _copy,
+                  child: const Text('Copy to RIS'),
+                ),
+                const SizedBox(width: 8),
+              ],
+              if (signed)
+                OutlinedButton(onPressed: _reopen, child: const Text('Reopen'))
+              else
+                FilledButton(
+                  key: const Key('sign'),
+                  onPressed: busy ? null : _sign,
+                  child: const Text('Sign report'),
+                ),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
+                tooltip: 'More',
+                onSelected: (v) => switch (v) {
+                  'check' => _runChecks(),
+                  'word' => unawaited(_saveRtf()),
+                  'redo' => _guard(session.redo),
+                  'copy' => unawaited(_copy()),
+                  'theme' => s.settings.setDark(!s.settings.dark.value),
+                  _ => null,
+                },
+                itemBuilder: (context) => [
+                  if (narrow) ...[
+                    const PopupMenuItem(
+                      value: 'copy',
+                      child: Text('Copy to RIS'),
+                    ),
+                    PopupMenuItem(
+                      value: 'theme',
+                      child: Text(
+                        s.settings.dark.value ? 'Light screen' : 'Dark screen',
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                  ],
+                  PopupMenuItem(
+                    value: 'check',
+                    enabled: !busy,
+                    child: const Text('Check the report now'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'word',
+                    child: Text('Save for Word'),
+                  ),
+                  PopupMenuItem(
+                    value: 'redo',
+                    enabled: report.canRedo && !busy,
+                    child: const Text('Redo'),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 12),
+            ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Divider(color: rad.line),
+            ),
           ),
-          _dictationBar(signed, busy),
-        ],
+          body: Column(
+            children: [
+              if (_loadNote != null)
+                _Notice(
+                  _loadNote!,
+                  onClose: () => setState(() => _loadNote = null),
+                ),
+              if (_error != null)
+                _Notice(
+                  _error!,
+                  error: true,
+                  onClose: () => setState(() => _error = null),
+                ),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: _editor(signed)),
+                    Container(
+                      width: 340,
+                      decoration: BoxDecoration(
+                        color: rad.panel,
+                        border: Border(left: BorderSide(color: rad.line)),
+                      ),
+                      child: _sidePanel(),
+                    ),
+                  ],
+                ),
+              ),
+              _dictationBar(signed, busy),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -832,7 +862,7 @@ class ReportPageState extends State<ReportPage> {
         ? (session.liveText.isEmpty
               ? 'Each sentence is re-checked about a second after you pause.'
               : session.liveText)
-        : 'Select a wrong word and dictate to replace it. Place the cursor to dictate there.';
+        : 'F2 starts and stops dictation. Select a wrong word and dictate to replace it.';
     return Container(
       decoration: BoxDecoration(
         color: rad.bar,
