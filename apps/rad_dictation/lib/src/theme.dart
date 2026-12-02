@@ -86,7 +86,7 @@ ThemeData radTheme({required bool dark}) {
     error: c.critical,
     surfaceContainerHighest: c.bar,
   );
-  return ThemeData(
+  final base = ThemeData(
     // Arial throughout. Where a computer has no Arial (Linux test machines),
     // the nearest look-alike is used.
     fontFamily: appFont,
@@ -117,5 +117,17 @@ ThemeData radTheme({required bool dark}) {
     ),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(minimumSize: const Size(44, 44))),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  );
+  // Material spaces letters out a little by default; Arial reads better without it.
+  TextStyle? tight(TextStyle? t) => t?.copyWith(letterSpacing: 0);
+  final t = base.textTheme;
+  return base.copyWith(
+    textTheme: t.copyWith(
+      displayLarge: tight(t.displayLarge), displayMedium: tight(t.displayMedium), displaySmall: tight(t.displaySmall),
+      headlineLarge: tight(t.headlineLarge), headlineMedium: tight(t.headlineMedium), headlineSmall: tight(t.headlineSmall),
+      titleLarge: tight(t.titleLarge), titleMedium: tight(t.titleMedium), titleSmall: tight(t.titleSmall),
+      bodyLarge: tight(t.bodyLarge), bodyMedium: tight(t.bodyMedium), bodySmall: tight(t.bodySmall),
+      labelLarge: tight(t.labelLarge), labelMedium: tight(t.labelMedium), labelSmall: tight(t.labelSmall),
+    ),
   );
 }

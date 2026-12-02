@@ -574,7 +574,7 @@ class ReportPageState extends State<ReportPage> {
               isDense: true,
               border: InputBorder.none,
               contentPadding: const EdgeInsets.only(bottom: 14),
-              hintText: signed ? null : 'Click here, then dictate or type.',
+              hintText: signed || session.target != section ? null : 'Dictate or type here.',
               hintStyle: body.copyWith(color: rad.muted.withValues(alpha: 0.7)),
             ),
           ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:rad_core/rad_core.dart';
 
 import 'brand.dart';
 import 'float_host.dart';
@@ -7,9 +8,93 @@ import 'mic_page.dart';
 import 'report_page.dart';
 import 'services.dart';
 import 'setup_page.dart';
+import 'theme.dart';
+import 'ui.dart';
 import 'words_page.dart';
 
-/// The list of reports, and the way into set-up.
+/// What the list shows about one report.
+class ReportSummary {
+  ReportSummary({
+    required this.id,
+    required this.title,
+    required this.preview,
+    required this.changed,
+    this.signedBy,
+    this.unreadable = false,
+  });
+
+  final String id;
+
+  /// The study, taken from the first sentence of the technique or findings.
+  final String title;
+
+  /// The start of the findings.
+  final String preview;
+  final DateTime changed;
+  final String? signedBy;
+  final bool unreadable;
+
+  bool get signed => signedBy != null;
+
+  static String _firstSentence(String text) {
+    final t = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (t.isEmpty) return '';
+    final m = RegExp(r'^(.+?[.:])(\s|$)').firstMatch(t);
+    return m?.group(1) ?? t;
+  }
+
+  /// When the report was started, from its id (`r-20261201-101502`).
+  static DateTime? startedFromId(String id) {
+    final m = RegExp(r'^r-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})')
+        .firstMatch(id);
+    if (m == null) return null;
+    final v = [for (var i = 1; i <= 6; i++) int.parse(m[i]!)];
+    if (v[1] < 1 || v[1] > 12) return null;
+    return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+
+  static ReportSummary of(ReportStore store, String id) {
+    final started = startedFromId(id) ?? DateTime.fromMillisecondsSinceEpoch(0);
+    try {
+      final r = store.load(id).report;
+      final technique = _firstSentence(r.text(Section.technique));
+      final findings = r
+          .text(Section.findings)
+          .trim()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      var title = technique.isNotEmpty ? technique : _firstSentence(findings);
+      title = title
+          .replaceFirst(RegExp(r'\s+(was|were) performed\.?$'), '')
+          .replaceFirst(RegExp(r'\.$'), '');
+      return ReportSummary(
+        id: id,
+        title: title.isEmpty ? 'Empty report' : title,
+        preview: technique.isNotEmpty
+            ? findings
+            : findings.substring(_firstSentence(findings).length).trim(),
+        changed: r.events.isEmpty ? started : r.events.last.at.toLocal(),
+        signedBy: r.signedBy,
+      );
+    } on Object {
+      return ReportSummary(
+        id: id,
+        title: 'This report could not be opened',
+        preview: '',
+        changed: started,
+        unreadable: true,
+      );
+    }
+  }
+}
+
+/// The time format used in the report list. Public for tests.
+abstract final class HomePageTimes {
+  static String when(DateTime t, DateTime now) => _HomePageState.when(t, now);
+}
+
+enum _Filter { all, drafts, signed }
+
+/// The list of reports, and the way into everything else.
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.services});
   final AppServices services;
@@ -19,113 +104,344 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final _search = TextEditingController();
+  var _filter = _Filter.all;
+  List<ReportSummary>? _reports;
+
   AppServices get s => widget.services;
 
-  Future<void> _open(String id, {bool create = false}) async {
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ReportPage(services: s, reportId: id, create: create)));
-    if (mounted) setState(() {});
+  @override
+  void initState() {
+    super.initState();
+    _reload();
   }
 
-  /// `r-20261201-101502` -> `1 Dec 2026, 10:15`
-  static String label(String id) {
-    final m = RegExp(r'^r-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})').firstMatch(id);
-    if (m == null) return id;
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final month = int.parse(m[2]!);
-    if (month < 1 || month > 12) return id;
-    return '${int.parse(m[3]!)} ${months[month - 1]} ${m[1]}, ${m[4]}:${m[5]}';
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _reload() {
+    final list = [
+      for (final id in s.store.list()) ReportSummary.of(s.store, id),
+    ]..sort((a, b) => b.changed.compareTo(a.changed));
+    setState(() => _reports = list);
+  }
+
+  Future<void> _go(Widget page) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page));
+    if (mounted) _reload();
+  }
+
+  void _open(String id, {bool create = false}) =>
+      _go(ReportPage(services: s, reportId: id, create: create));
+
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  static String _two(int v) => v.toString().padLeft(2, '0');
+
+  /// "10:18" today, "Yesterday 10:18", else "1 Dec 10:18" (with the year if it is not this year).
+  static String when(DateTime t, DateTime now) {
+    final time = '${_two(t.hour)}:${_two(t.minute)}';
+    final day = DateTime(t.year, t.month, t.day),
+        today = DateTime(now.year, now.month, now.day);
+    if (day == today) return time;
+    if (day == today.subtract(const Duration(days: 1))) {
+      return 'Yesterday $time';
+    }
+    return '${t.day} ${_months[t.month - 1]}${t.year == now.year ? '' : ' ${t.year}'} $time';
+  }
+
+  static String _group(DateTime t, DateTime now) {
+    final day = DateTime(t.year, t.month, t.day),
+        today = DateTime(now.year, now.month, now.day);
+    if (day == today) return 'Today';
+    if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
+    if (today.difference(day).inDays < 7) return 'This week';
+    return 'Earlier';
   }
 
   @override
   Widget build(BuildContext context) {
-    final ids = s.store.list().reversed.toList();
+    final rad = context.rad;
     final ready = s.models.allInstalled;
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 66,
-        title: const VaaniWordmark(),
-        actions: [
-          TextButton.icon(
-            key: const Key('open-float'),
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FloatPage(
-                        services: s,
-                        host: platformFloatHost(
-                          placement: () => s.settings.floatPlacement,
-                          onMoved: (layout, to) => s.settings.floatPlacement = s.settings.floatPlacement.moved(layout, to),
-                        ),
-                      )));
-              if (mounted) setState(() {});
-            },
-            icon: const Icon(Icons.picture_in_picture_alt_outlined),
-            label: const Text('Dictate into another program'),
-          ),
-          TextButton.icon(
-            key: const Key('open-mic'),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MicPage(services: s))),
-            icon: const Icon(Icons.mic_none),
-            label: const Text('Microphone'),
-          ),
-          TextButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => WordsPage(services: s))),
-            icon: const Icon(Icons.spellcheck),
-            label: const Text('My words'),
-          ),
-          TextButton.icon(
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SetupPage(services: s)));
-              if (mounted) setState(() {});
-            },
-            icon: Icon(ready ? Icons.check_circle_outline : Icons.download),
-            label: const Text('Speech models'),
-          ),
-          const SizedBox(width: 8),
-        ],
+    final all = _reports ?? const <ReportSummary>[];
+    final q = _search.text.trim().toLowerCase();
+    final shown = [
+      for (final r in all)
+        if ((_filter == _Filter.all ||
+                (_filter == _Filter.signed) == r.signed) &&
+            (q.isEmpty ||
+                '${r.title} ${r.preview} ${r.signedBy ?? ''}'
+                    .toLowerCase()
+                    .contains(q)))
+          r,
+    ];
+    final drafts = all.where((r) => !r.signed).length;
+    final now = DateTime.now();
+    final narrow = MediaQuery.sizeOf(context).width < 1100;
+    void openFloat() => _go(
+      FloatPage(
+        services: s,
+        host: platformFloatHost(
+          placement: () => s.settings.floatPlacement,
+          onMoved: (layout, to) => s.settings.floatPlacement = s
+              .settings
+              .floatPlacement
+              .moved(layout, to),
+        ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('new-report'),
-        onPressed: () => _open(s.newReportId(), create: true),
-        icon: const Icon(Icons.add),
-        label: const Text('New report'),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!ready)
-            MaterialBanner(
-              content: const Text('The speech models are not installed yet. You can type reports, but dictation needs the models.'),
-              actions: [
-                TextButton(
-                  onPressed: () async {
-                    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SetupPage(services: s)));
-                    if (mounted) setState(() {});
-                  },
-                  child: const Text('Install'),
+    );
+    final links = <(String, void Function())>[
+      ('Dictate into another program', openFloat),
+      ('My words', () => _go(WordsPage(services: s))),
+      ('Microphone', () => _go(MicPage(services: s))),
+      ('Speech models', () => _go(SetupPage(services: s))),
+    ];
+
+    final rows = <Widget>[];
+    String? group;
+    for (final r in shown) {
+      final g = _group(r.changed, now);
+      if (g != group) {
+        group = g;
+        rows.add(
+          Padding(
+            padding: EdgeInsets.only(
+              left: 12,
+              top: rows.isEmpty ? 14 : 22,
+              bottom: 6,
+            ),
+            child: Text(
+              g,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: rad.muted,
+              ),
+            ),
+          ),
+        );
+      }
+      rows.add(
+        TableLine(
+          flex: const [6, 3, -150],
+          minHeight: 60,
+          onTap: r.unreadable ? null : () => _open(r.id),
+          cells: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  r.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: r.unreadable
+                        ? rad.critical
+                        : (r.title == 'Empty report' ? rad.muted : null),
+                  ),
                 ),
+                if (r.preview.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Muted(r.preview, maxLines: 1),
+                ],
               ],
             ),
-          Expanded(
-            child: ids.isEmpty
-                ? const Center(child: Text('No reports yet. Press "New report" to start.'))
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                    itemCount: ids.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, i) => ListTile(
-                      leading: const Icon(Icons.description_outlined),
-                      title: Text(label(ids[i])),
-                      subtitle: Text(ids[i]),
-                      onTap: () => _open(ids[i]),
+            r.signed
+                ? Text(
+                    'Signed · ${r.signedBy}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, color: rad.ok),
+                  )
+                : Text(
+                    'Draft',
+                    style: TextStyle(fontSize: 13.5, color: rad.muted),
+                  ),
+            Text(
+              when(r.changed, now),
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RadPage(
+      title: const VaaniWordmark(),
+      scroll: false,
+      maxWidth: 1180,
+      toolbarHeight: 70,
+      actions: [
+        if (narrow)
+          PopupMenuButton<int>(
+            key: const Key('more'),
+            tooltip: 'More',
+            onSelected: (i) => links[i].$2(),
+            itemBuilder: (_) => [
+              for (var i = 0; i < links.length; i++)
+                PopupMenuItem(value: i, child: Text(links[i].$1)),
+            ],
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: Text('More'),
+            ),
+          )
+        else ...[
+          TextButton(
+            key: const Key('open-float'),
+            onPressed: openFloat,
+            child: const Text('Dictate into another program'),
+          ),
+          TextButton(
+            key: const Key('open-words'),
+            onPressed: () => _go(WordsPage(services: s)),
+            child: const Text('My words'),
+          ),
+          TextButton(
+            key: const Key('open-mic'),
+            onPressed: () => _go(MicPage(services: s)),
+            child: const Text('Microphone'),
+          ),
+          TextButton(
+            key: const Key('open-models'),
+            onPressed: () => _go(SetupPage(services: s)),
+            child: const Text('Speech models'),
+          ),
+        ],
+        const SizedBox(width: 12),
+        FilledButton.icon(
+          key: const Key('new-report'),
+          onPressed: () => _open(s.newReportId(), create: true),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('New report'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!ready) ...[
+            QuietNotice(
+              'The speech models are not installed. You can type reports now; dictation needs the models.',
+              action: 'Install models',
+              warning: true,
+              onAction: () => _go(SetupPage(services: s)),
+            ),
+            const SizedBox(height: 16),
+          ],
+          Row(
+            children: [
+              const Text(
+                'Reports',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 12),
+              Muted('${all.length} in all, $drafts not signed', size: 13.5),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 280),
+                    child: SizedBox(
+                      height: 40,
+                      child: TextField(
+                        key: const Key('search'),
+                        controller: _search,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                          hintText: 'Search reports',
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              SegmentedButton<_Filter>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                segments: const [
+                  ButtonSegment(value: _Filter.all, label: Text('All')),
+                  ButtonSegment(
+                    value: _Filter.drafts,
+                    label: Text('Not signed'),
+                  ),
+                  ButtonSegment(value: _Filter.signed, label: Text('Signed')),
+                ],
+                selected: {_filter},
+                onSelectionChanged: (v) => setState(() => _filter = v.first),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              'Reports are stored encrypted on this computer only. Nothing is sent anywhere.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+          const SizedBox(height: 14),
+          const TableLine(
+            header: true,
+            flex: [6, 3, -150],
+            cells: [Text('STUDY'), Text('STATUS'), Text('LAST CHANGED')],
+          ),
+          Expanded(
+            child: _reports == null
+                ? const SizedBox.shrink()
+                : all.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 24, 12, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'No reports yet.',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const Muted(
+                          'Start one with "New report". It is saved as you dictate or type.',
+                        ),
+                      ],
+                    ),
+                  )
+                : shown.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.fromLTRB(12, 24, 12, 0),
+                    child: Muted('No report matches.'),
+                  )
+                : ListView(children: rows),
+          ),
+          const SizedBox(height: 12),
+          const Muted(
+            'Reports are stored encrypted on this computer. Nothing is sent anywhere.',
+            size: 12,
           ),
         ],
       ),

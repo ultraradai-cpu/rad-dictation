@@ -70,12 +70,43 @@ void main() {
 
   String field(WidgetTester tester, String section) => tester.widget<TextField>(find.byKey(Key('section-$section'))).controller!.text;
 
-  testWidgets('the home page lists reports and says when models are missing', (tester) async {
+  testWidgets('the home page lists each study with its status, and can be searched and filtered', (tester) async {
     await start(tester);
-    services.store.create('r-20261201-101502');
+    final a = services.store.create('r-20261201-101502');
+    a.append(Section.technique, 'Non-contrast CT of the brain was performed.', source: Source.template);
+    a.append(Section.findings, 'No acute haemorrhage.', source: Source.voice);
+    a.sign('Dr Test');
+    final b = services.store.create('r-20261201-111502');
+    b.append(Section.findings, 'Liver is enlarged. Spleen is normal.', source: Source.voice);
+    services.store.create('r-20261201-121502');
     await tester.pumpWidget(MaterialApp(theme: radTheme(dark: false), home: HomePage(services: services)));
-    expect(find.text('1 Dec 2026, 10:15'), findsOneWidget);
     expect(find.textContaining('speech models are not installed'), findsOneWidget);
+    // The study comes from the technique (or the first sentence of the findings), never the file name.
+    expect(find.text('Non-contrast CT of the brain'), findsOneWidget);
+    expect(find.text('Liver is enlarged'), findsOneWidget);
+    expect(find.text('Empty report'), findsOneWidget);
+    expect(find.textContaining('r-2026'), findsNothing);
+    expect(find.text('Signed · Dr Test'), findsOneWidget);
+    expect(find.text('Draft'), findsNWidgets(2));
+    expect(find.text('3 in all, 2 not signed'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('search')), 'spleen');
+    await tester.pump();
+    expect(find.text('Liver is enlarged'), findsOneWidget);
+    expect(find.text('Non-contrast CT of the brain'), findsNothing);
+    await tester.enterText(find.byKey(const Key('search')), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Signed').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Non-contrast CT of the brain'), findsOneWidget);
+    expect(find.text('Liver is enlarged'), findsNothing);
+  });
+
+  test('times in the list read naturally', () {
+    final now = DateTime(2026, 12, 2, 15, 0);
+    expect(HomePageTimes.when(DateTime(2026, 12, 2, 9, 5), now), '09:05');
+    expect(HomePageTimes.when(DateTime(2026, 12, 1, 18, 30), now), 'Yesterday 18:30');
+    expect(HomePageTimes.when(DateTime(2026, 11, 20, 8, 0), now), '20 Nov 08:00');
+    expect(HomePageTimes.when(DateTime(2025, 11, 20, 8, 0), now), '20 Nov 2025 08:00');
   });
 
   testWidgets('typed text is saved encrypted and comes back after a restart', (tester) async {
@@ -212,5 +243,17 @@ void main() {
     await tester.pump();
     expect(services.settings.dark.value, isFalse);
     expect(AppSettings(File('${dir.path}/settings.json')).dark.value, isFalse);
+  });
+
+  testWidgets('on a narrow window the home screen still fits, with its links in a menu', (tester) async {
+    await start(tester);
+    tester.view.physicalSize = const Size(1024, 700);
+    await tester.pumpWidget(MaterialApp(theme: radTheme(dark: false), home: HomePage(services: services)));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('open-mic')), findsNothing);
+    await tester.tap(find.byKey(const Key('more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Microphone'), findsOneWidget);
   });
 }

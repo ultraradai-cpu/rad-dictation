@@ -8,6 +8,8 @@ import 'package:record/record.dart';
 import 'mic_check.dart';
 import 'mic_source.dart';
 import 'services.dart';
+import 'theme.dart';
+import 'ui.dart';
 
 const _silentSeconds = 2;
 const _speakSeconds = 6;
@@ -116,123 +118,134 @@ class _MicPageState extends State<MicPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final rad = context.rad;
     final chosen = s.settings.microphone;
     final devices = _devices;
     final chosenMissing = chosen != null && devices != null && !devices.any((d) => d.id == chosen.id);
     final testing = _stage == 'silent' || _stage == 'speak';
-    return Scaffold(
-      appBar: AppBar(title: const Text('Microphone')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text('Which microphone', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (_listError != null)
-            SelectableText('The list of microphones could not be read: $_listError', style: TextStyle(color: theme.colorScheme.error))
-          else if (devices == null)
-            const LinearProgressIndicator()
-          else
-            RadioGroup<String>(
-              groupValue: chosenMissing ? '' : (chosen?.id ?? ''),
-              onChanged: testing
-                  ? (_) {}
-                  : (id) {
-                      final device = id == null || id.isEmpty ? null : devices.firstWhere((d) => d.id == id);
-                      s.settings.microphone = device;
-                      setState(() => _result = null);
-                    },
-              child: Column(
-                children: [
-                  const RadioListTile<String>(value: '', title: Text('Windows default'), subtitle: Text('Whatever is set as the input device in Windows sound settings')),
-                  for (final d in devices) RadioListTile<String>(value: d.id, title: Text(d.label.isEmpty ? d.id : d.label)),
-                ],
-              ),
-            ),
-          if (chosenMissing)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('The microphone chosen earlier ("${chosen.label}") is not connected. The Windows default is used until it is back.',
-                  style: TextStyle(color: theme.colorScheme.error)),
-            ),
-          if (devices != null && devices.isEmpty) const Text('Windows reports no microphone. Connect one and open this page again.'),
-          const Divider(height: 32),
-          Text('Test it', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Text('The test takes 8 seconds: stay silent for 2 seconds, then read the sentence aloud at your normal dictation speed.'),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('"$_sentence"', style: theme.textTheme.titleMedium),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              FilledButton.icon(
-                key: const Key('test-mic'),
-                onPressed: testing || _stage == 'reading' ? null : _test,
-                icon: const Icon(Icons.mic),
-                label: const Text('Start test'),
-              ),
-              const SizedBox(width: 16),
-              if (testing) ...[
-                Text(_stage == 'silent' ? 'Stay silent... $_secondsLeft' : 'Read the sentence now... $_secondsLeft',
-                    style: theme.textTheme.titleMedium?.copyWith(color: _stage == 'speak' ? theme.colorScheme.primary : null)),
-                const SizedBox(width: 16),
-                if (_mic != null)
-                  SizedBox(width: 160, child: ValueListenableBuilder<double>(valueListenable: _mic!.level, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 8))),
+
+    final choose = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeading('Microphone to use', top: 0),
+        if (_listError != null) ...[
+          const Text('The list of microphones could not be read, so the Windows default microphone is used.', style: TextStyle(fontSize: 14, height: 1.45)),
+          Details(_listError!),
+        ] else if (devices == null)
+          const LinearProgressIndicator(minHeight: 2)
+        else
+          RadioGroup<String>(
+            groupValue: chosenMissing ? '' : (chosen?.id ?? ''),
+            onChanged: testing
+                ? (_) {}
+                : (id) {
+                    final device = id == null || id.isEmpty ? null : devices.firstWhere((d) => d.id == id);
+                    s.settings.microphone = device;
+                    setState(() => _result = null);
+                  },
+            child: Column(
+              children: [
+                _choice('', 'Windows default', 'The input chosen in Windows sound settings'),
+                for (final d in devices) _choice(d.id, d.label.isEmpty ? d.id : d.label, null),
               ],
-              if (_stage == 'reading') const Text('Reading your recording with the speech model...'),
-            ],
+            ),
           ),
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: SelectableText(_error!, style: TextStyle(color: theme.colorScheme.error))),
-          if (_result != null) ...[
-            const SizedBox(height: 16),
-            _resultCard(_result!),
-          ],
-          if (_heard != null) ...[
-            const SizedBox(height: 8),
-            Card(
-              child: ListTile(
-                title: const Text('What the app heard'),
-                subtitle: SelectableText(_heard!.isEmpty ? '(nothing)' : _heard!),
-              ),
-            ),
-          ] else if (_result != null && !s.models.allInstalled)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text('Install the speech models to also see what the app hears.'),
-            ),
+        if (chosenMissing) ...[
+          const SizedBox(height: 10),
+          Text('"${chosen.label}", chosen earlier, is not connected. The Windows default is used until it is back.', style: TextStyle(fontSize: 13.5, color: rad.critical)),
         ],
+        if (devices != null && devices.isEmpty) const Muted('Windows reports no microphone. Connect one and open this screen again.'),
+      ],
+    );
+
+    final test = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeading('Test it', top: 0),
+        const Muted('Eight seconds: stay silent for two, then read this sentence at your normal dictation speed.', size: 14),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(border: Border.all(color: rad.line), borderRadius: BorderRadius.circular(6)),
+          child: const Text(_sentence, style: TextStyle(fontSize: 16, height: 1.5)),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            FilledButton.icon(
+              key: const Key('test-mic'),
+              onPressed: testing || _stage == 'reading' ? null : _test,
+              icon: const Icon(Icons.mic, size: 18),
+              label: Text(_result == null ? 'Start test' : 'Test again'),
+            ),
+            const SizedBox(width: 16),
+            if (testing) ...[
+              Text(_stage == 'silent' ? 'Stay silent  $_secondsLeft' : 'Read now  $_secondsLeft',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _stage == 'speak' ? Theme.of(context).colorScheme.primary : null)),
+              const SizedBox(width: 16),
+              if (_mic != null)
+                SizedBox(width: 140, child: ValueListenableBuilder<double>(valueListenable: _mic!.level, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 6))),
+            ],
+            if (_stage == 'reading') const Muted('Reading your recording...', size: 14),
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Text('The test could not record. Check that the microphone is connected and allowed in Windows privacy settings.', style: TextStyle(fontSize: 14, color: rad.critical)),
+          Details(_error!),
+        ],
+        if (_result != null) _resultBlock(_result!),
+        if (_heard != null) ...[
+          const SectionHeading('What the app heard'),
+          SelectableText(_heard!.isEmpty ? 'Nothing.' : _heard!, style: const TextStyle(fontSize: 15, height: 1.5)),
+        ] else if (_result != null && !s.models.allInstalled) ...[
+          const SizedBox(height: 12),
+          const Muted('Install the speech models to also see what the app hears.'),
+        ],
+      ],
+    );
+
+    return RadPage(
+      title: const Text('Microphone'),
+      child: LayoutBuilder(
+        builder: (context, box) => box.maxWidth > 760
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [SizedBox(width: 330, child: choose), const SizedBox(width: 48), Expanded(child: test)])
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [choose, const SizedBox(height: 28), test]),
       ),
     );
   }
 
-  Widget _resultCard(MicCheck r) {
-    final theme = Theme.of(context);
+  Widget _choice(String value, String title, String? note) => RadioListTile<String>(
+        value: value,
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(title, style: const TextStyle(fontSize: 14.5)),
+        subtitle: note == null ? null : Muted(note, size: 12.5),
+      );
+
+  Widget _resultBlock(MicCheck r) {
+    final rad = context.rad;
     String pct(double v) => '${(v * 100).round()}%';
-    return Card(
-      key: const Key('mic-result'),
-      color: r.ok ? Colors.green.shade50 : theme.colorScheme.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+    Widget figure(String label, String value) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(r.ok ? 'The microphone set-up is fine.' : 'The microphone set-up needs a change.', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            for (final p in r.problems) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $p')),
-            const SizedBox(height: 4),
-            Text(
-              'Voice level ${pct(r.speechLevel)}, loudest point ${pct(r.peak)}, room noise ${(r.noiseLevel * 100).toStringAsFixed(1)}%, '
-              'voice above noise ${r.speechAboveNoiseDb.round()} dB.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
+          children: [Muted(label, size: 12.5), const SizedBox(height: 2), Text(value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]))],
+        );
+    return Column(
+      key: const Key('mic-result'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeading(r.ok ? 'Result: the set-up is fine' : 'Result: change the set-up'),
+        if (r.ok) Text('Your voice is clear and well above the room noise.', style: TextStyle(fontSize: 14, color: rad.ok)),
+        for (final p in r.problems) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(p, style: TextStyle(fontSize: 14, height: 1.45, color: rad.critical))),
+        const SizedBox(height: 12),
+        Wrap(spacing: 36, runSpacing: 12, children: [
+          figure('Voice level', pct(r.speechLevel)),
+          figure('Loudest point', pct(r.peak)),
+          figure('Room noise', '${(r.noiseLevel * 100).toStringAsFixed(1)}%'),
+          figure('Voice above noise', '${r.speechAboveNoiseDb.round()} dB'),
+        ]),
+      ],
     );
   }
 }
