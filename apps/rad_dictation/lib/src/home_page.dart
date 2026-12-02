@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'brand.dart';
 import 'float_host.dart';
 import 'float_page.dart';
 import 'mic_page.dart';
@@ -41,7 +42,7 @@ class _HomePageState extends State<HomePage> {
     final ready = s.models.allInstalled;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Contrast Vaani'),
+        title: const VaaniWordmark(),
         actions: [
           TextButton.icon(
             key: const Key('open-float'),

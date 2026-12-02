@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:rad_checks/rad_checks.dart';
 import 'package:rad_core/rad_core.dart';
 
+import 'brand.dart';
 import 'mic_page.dart';
 import 'mic_source.dart';
 import 'services.dart';
@@ -456,6 +457,8 @@ class ReportPageState extends State<ReportPage> {
       appBar: AppBar(
         title: Row(
           children: [
+            const VaaniIcon(size: 26),
+            const SizedBox(width: 12),
             Text(signed ? 'Report, signed by ${report.signedBy}' : 'Report', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(width: 16),
             Icon(Icons.check, size: 14, color: rad.ok),
