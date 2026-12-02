@@ -204,6 +204,6 @@ class AppServices {
   /// Where exported files are written.
   Future<Directory> exportDirectory() async {
     final docs = await getApplicationDocumentsDirectory();
-    return Directory(p.join(docs.path, 'Rad Dictation'))..createSync(recursive: true);
+    return Directory(p.join(docs.path, 'Contrast Vaani'))..createSync(recursive: true);
   }
 }

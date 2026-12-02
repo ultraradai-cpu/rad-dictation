@@ -14,6 +14,9 @@ Future<void> main() async {
   runApp(RadDictationApp(services: AppServices.start()));
 }
 
+/// The name shown to users. The code's own names (rad_dictation) are unchanged.
+const appName = 'Contrast Vaani';
+
 class RadDictationApp extends StatelessWidget {
   const RadDictationApp({super.key, required this.services});
 
@@ -35,7 +38,7 @@ class RadDictationApp extends StatelessWidget {
   }
 
   Widget _app({required bool dark, required Widget home}) =>
-      MaterialApp(title: 'Rad Dictation', debugShowCheckedModeBanner: false, theme: radTheme(dark: dark), home: home);
+      MaterialApp(title: appName, debugShowCheckedModeBanner: false, theme: radTheme(dark: dark), home: home);
 
   Widget _waiting(Object? error) => Scaffold(
         body: Center(

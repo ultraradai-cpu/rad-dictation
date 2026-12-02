@@ -1,4 +1,6 @@
-# rad-dictation
+# Contrast Vaani
+
+The product is called **Contrast Vaani**. The repository and the code keep their working name, `rad-dictation`.
 
 Offline radiology dictation and report checking. Windows first; Android and iOS later on the same core.
 
@@ -19,7 +21,7 @@ voices is not yet measured. Not for use on patients.
 ## Getting the Windows app
 
 Every push builds it on GitHub: open the repository's **Actions** tab, pick the latest green **app** run, and download
-the `rad-dictation-windows` file at the bottom. Unzip it and run `rad_dictation.exe`. On first run open
+the `contrast-vaani-windows` file at the bottom. Unzip it and run `contrast_vaani.exe`. On first run open
 **Speech models** and download the two models (about 600 MB, once).
 
 ## Working on the core

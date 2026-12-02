@@ -41,7 +41,7 @@ class _HomePageState extends State<HomePage> {
     final ready = s.models.allInstalled;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rad Dictation'),
+        title: const Text('Contrast Vaani'),
         actions: [
           TextButton.icon(
             key: const Key('open-float'),

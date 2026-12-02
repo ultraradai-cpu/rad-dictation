@@ -4,7 +4,8 @@ project(rad_dictation LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "rad_dictation")
+# The program file. The data folder does not depend on this name.
+set(BINARY_NAME "contrast_vaani")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

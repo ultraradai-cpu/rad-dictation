@@ -47,9 +47,9 @@ jobs:
           flutter build windows --release
       - name: Pack
         shell: pwsh
-        run: Compress-Archive -Path apps/rad_dictation/build/windows/x64/runner/Release/* -DestinationPath rad-dictation-windows.zip
+        run: Compress-Archive -Path apps/rad_dictation/build/windows/x64/runner/Release/* -DestinationPath contrast-vaani-windows.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: rad-dictation-windows
-          path: rad-dictation-windows.zip
+          name: contrast-vaani-windows
+          path: contrast-vaani-windows.zip
           retention-days: 30
