@@ -33,31 +33,45 @@ class VaaniIcon extends StatelessWidget {
       );
 }
 
-/// The name, set as the Contrast brand sets it: CONTRAST small and spaced, Vaani large.
+/// The name: CONTRAST small and spaced, then Vaani with the nib as its V.
+/// The letters are real text, so they are set in Arial on Windows.
 class VaaniWordmark extends StatelessWidget {
-  const VaaniWordmark({super.key, this.height = 34});
-  final double height;
+  const VaaniWordmark({super.key, this.size = 32});
+
+  /// Font size of "aani".
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).colorScheme.onSurface;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        VaaniIcon(size: height),
-        SizedBox(width: height * 0.3),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('CONTRAST',
-                style: TextStyle(fontSize: height * 0.3, height: 1, fontWeight: FontWeight.w700, letterSpacing: height * 0.09, color: dark ? const Color(0xFF7DB8FF) : contrastBlue)),
-            SizedBox(height: height * 0.06),
-            Text('Vaani', style: TextStyle(fontSize: height * 0.58, height: 1, fontWeight: FontWeight.w700, color: text)),
-          ],
-        ),
-      ],
+    final ink = dark ? Colors.white : const Color(0xFF14213D);
+    final nib = size * 0.92; // a little taller than the lower-case letters, as a capital V
+    return Semantics(
+      label: 'Contrast Vaani',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(left: size * 0.06),
+            child: Text('CONTRAST',
+                style: TextStyle(fontSize: size * 0.30, height: 1, fontWeight: FontWeight.w700, letterSpacing: size * 0.10, color: dark ? const Color(0xFF7DB8FF) : contrastBlue)),
+          ),
+          SizedBox(height: size * 0.08),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              // The nib's tip sits on the line the letters stand on.
+              Baseline(baseline: nib, baselineType: TextBaseline.alphabetic, child: VaaniMark(size: nib, onBlue: dark)),
+              SizedBox(width: size * 0.01),
+              Text('aani', style: TextStyle(fontSize: size, height: 1, fontWeight: FontWeight.w700, letterSpacing: -size * 0.01, color: ink)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
