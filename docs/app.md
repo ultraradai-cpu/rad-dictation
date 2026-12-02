@@ -65,3 +65,22 @@ Written 1 Dec 2026.
 - After an undo, the app stops auto-correcting earlier sentences (it can no longer be sure where they are).
 - No small checker model yet; training was deferred.
 - Android and iOS: the core and engine packages are portable, but no mobile app exists.
+
+## Added 2 Dec 2026: redesign, corrections, floating mode
+
+- **Report screen redesigned.** Dark and light colour schemes with a switch; one continuous report; doubtful words marked
+  in the text; "Use the other" and "Correct as written" on each doubt.
+- **Dictate at the cursor or over a selection.** A selected word is replaced by what is dictated.
+- **Remembered corrections.** After a word is replaced by voice or typing the app asks whether to always make that
+  correction. Stored encrypted. Sides, numbers, units, negations and look-alike words can never be remembered.
+- **Floating mode ("Dictate into another program").** A small always-on-top window in four layouts (pill, bar, side panel,
+  bottom strip). Each sentence is typed into the other program as keystrokes after the re-check; the text is also kept
+  in an encrypted report here.
+
+Tested: 177 core tests, 25 app tests (floating mode against a stand-in for the other program), and a Linux run of the
+new screen with pictures taken.
+
+**Not tested: everything Windows-specific in floating mode.** Staying on top, not taking the keyboard from the other
+program, finding the target window and sending keystrokes are written against the Windows interface without ever
+having run. Expect the first trial to show faults. Programs running as administrator will not accept keystrokes from
+an app that is not.

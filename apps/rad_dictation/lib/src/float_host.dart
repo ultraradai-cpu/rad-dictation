@@ -1,0 +1,238 @@
+import 'dart:async';
+import 'dart:ffi' hide Size;
+import 'dart:io';
+
+import 'package:ffi/ffi.dart';
+import 'package:flutter/widgets.dart';
+import 'package:screen_retriever/screen_retriever.dart';
+import 'package:window_manager/window_manager.dart';
+
+/// How the floating window is arranged.
+enum FloatLayout {
+  pill('Small pill'),
+  bar('Bar'),
+  side('Side panel'),
+  strip('Bottom strip');
+
+  const FloatLayout(this.label);
+  final String label;
+}
+
+/// What the floating mode needs from the operating system: a small window
+/// that stays on top, and a way to type into whichever program the user is
+/// working in.
+abstract interface class FloatHost {
+  /// Shrinks the app's window to the floating [layout]. [expanded] adds room
+  /// for the list of words to check.
+  Future<void> enter(FloatLayout layout, {required bool expanded});
+
+  /// Restores the normal window.
+  Future<void> leave();
+
+  /// Types [text] into the other program. Returns false if that was not
+  /// possible; the caller then keeps the text for the user to copy.
+  Future<bool> type(String text);
+
+  /// The title of the program text will be typed into, if known.
+  String? get targetTitle;
+}
+
+/// Window sizes for each layout, on a screen whose usable area is [screen].
+Rect floatBounds(FloatLayout layout, {required bool expanded, required Rect screen}) {
+  switch (layout) {
+    case FloatLayout.pill:
+      final size = expanded ? const Size(620, 320) : const Size(330, 76);
+      return Rect.fromLTWH(screen.right - size.width - 24, screen.top + 24, size.width, size.height);
+    case FloatLayout.bar:
+      final size = Size(620, expanded ? 320 : 76);
+      return Rect.fromLTWH(screen.left + (screen.width - size.width) / 2, screen.bottom - size.height - 24, size.width, size.height);
+    case FloatLayout.side:
+      return Rect.fromLTWH(screen.right - 300, screen.top, 300, screen.height);
+    case FloatLayout.strip:
+      final height = expanded ? 300.0 : 72.0;
+      return Rect.fromLTWH(screen.left, screen.bottom - height, screen.width, height);
+  }
+}
+
+/// Used where floating mode is not supported. The window is left alone and
+/// nothing can be typed into other programs.
+class NoFloatHost implements FloatHost {
+  @override
+  Future<void> enter(FloatLayout layout, {required bool expanded}) async {}
+  @override
+  Future<void> leave() async {}
+  @override
+  Future<bool> type(String text) async => false;
+  @override
+  String? get targetTitle => null;
+}
+
+/// The floating mode host for this computer.
+FloatHost platformFloatHost() => Platform.isWindows ? WindowsFloatHost() : NoFloatHost();
+
+// One keyboard INPUT record as Windows lays it out on 64-bit machines (40 bytes).
+final class _Input extends Struct {
+  @Uint32()
+  external int type;
+  @Uint32()
+  external int pad0;
+  @Uint16()
+  external int wVk;
+  @Uint16()
+  external int wScan;
+  @Uint32()
+  external int dwFlags;
+  @Uint32()
+  external int time;
+  @Uint32()
+  external int pad1;
+  @IntPtr()
+  external int dwExtraInfo;
+  @Uint64()
+  external int tail;
+}
+
+const _inputKeyboard = 1;
+const _keyUp = 0x0002;
+const _keyUnicode = 0x0004;
+const _vkReturn = 0x0D;
+const _gwlExStyle = -20;
+const _wsExNoActivate = 0x08000000;
+
+/// Floating mode on Windows. The window is kept on top and marked so that
+/// clicking it does not take the keyboard away from the other program. Text
+/// is sent as keystrokes, so it works in any program that accepts typing and
+/// leaves the clipboard alone.
+class WindowsFloatHost implements FloatHost {
+  WindowsFloatHost() {
+    final user32 = DynamicLibrary.open('user32.dll');
+    final kernel32 = DynamicLibrary.open('kernel32.dll');
+    _getForeground = user32.lookupFunction<IntPtr Function(), int Function()>('GetForegroundWindow');
+    _setForeground = user32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('SetForegroundWindow');
+    _sendInput = user32.lookupFunction<Uint32 Function(Uint32, Pointer<_Input>, Int32), int Function(int, Pointer<_Input>, int)>('SendInput');
+    _getText = user32.lookupFunction<Int32 Function(IntPtr, Pointer<Utf16>, Int32), int Function(int, Pointer<Utf16>, int)>('GetWindowTextW');
+    _getLong = user32.lookupFunction<IntPtr Function(IntPtr, Int32), int Function(int, int)>('GetWindowLongPtrW');
+    _setLong = user32.lookupFunction<IntPtr Function(IntPtr, Int32, IntPtr), int Function(int, int, int)>('SetWindowLongPtrW');
+    _getProcess = user32.lookupFunction<Uint32 Function(IntPtr, Pointer<Uint32>), int Function(int, Pointer<Uint32>)>('GetWindowThreadProcessId');
+    _isWindow = user32.lookupFunction<Int32 Function(IntPtr), int Function(int)>('IsWindow');
+    _ownProcess = kernel32.lookupFunction<Uint32 Function(), int Function()>('GetCurrentProcessId')();
+  }
+
+  late final int Function() _getForeground;
+  late final int Function(int) _setForeground;
+  late final int Function(int, Pointer<_Input>, int) _sendInput;
+  late final int Function(int, Pointer<Utf16>, int) _getText;
+  late final int Function(int, int) _getLong;
+  late final int Function(int, int, int) _setLong;
+  late final int Function(int, Pointer<Uint32>) _getProcess;
+  late final int Function(int) _isWindow;
+  late final int _ownProcess;
+
+  Rect? _normalBounds;
+  int _ownWindow = 0;
+  int _target = 0;
+  String? _targetTitle;
+  Timer? _watch;
+
+  @override
+  String? get targetTitle => _targetTitle;
+
+  bool _isOurs(int window) {
+    final pid = calloc<Uint32>();
+    try {
+      _getProcess(window, pid);
+      return pid.value == _ownProcess;
+    } finally {
+      calloc.free(pid);
+    }
+  }
+
+  // Remember the last window in front that is not ours: that is where text goes.
+  void _noteForeground() {
+    final front = _getForeground();
+    if (front == 0 || _isOurs(front)) return;
+    if (front != _target) {
+      _target = front;
+      final buffer = calloc<Uint16>(256).cast<Utf16>();
+      try {
+        final n = _getText(front, buffer, 256);
+        _targetTitle = n > 0 ? buffer.toDartString(length: n) : null;
+      } finally {
+        calloc.free(buffer);
+      }
+    }
+  }
+
+  void _setNoActivate(bool on) {
+    if (_ownWindow == 0 || !_isOurs(_ownWindow)) return;
+    final style = _getLong(_ownWindow, _gwlExStyle);
+    _setLong(_ownWindow, _gwlExStyle, on ? style | _wsExNoActivate : style & ~_wsExNoActivate);
+  }
+
+  @override
+  Future<void> enter(FloatLayout layout, {required bool expanded}) async {
+    _normalBounds ??= await windowManager.getBounds();
+    if (_ownWindow == 0) {
+      // The app is in front while the user presses the button that starts floating mode.
+      final front = _getForeground();
+      if (front != 0 && _isOurs(front)) _ownWindow = front;
+    }
+    final display = await screenRetriever.getPrimaryDisplay();
+    final origin = display.visiblePosition ?? Offset.zero;
+    final size = display.visibleSize ?? display.size;
+    await windowManager.setTitleBarStyle(TitleBarStyle.hidden, windowButtonVisibility: false);
+    await windowManager.setMinimumSize(const Size(200, 60));
+    await windowManager.setBounds(floatBounds(layout, expanded: expanded, screen: origin & size));
+    await windowManager.setAlwaysOnTop(true);
+    _setNoActivate(true);
+    _watch ??= Timer.periodic(const Duration(milliseconds: 300), (_) => _noteForeground());
+  }
+
+  @override
+  Future<void> leave() async {
+    _watch?.cancel();
+    _watch = null;
+    _setNoActivate(false);
+    await windowManager.setAlwaysOnTop(false);
+    await windowManager.setTitleBarStyle(TitleBarStyle.normal);
+    final bounds = _normalBounds;
+    _normalBounds = null;
+    if (bounds != null) await windowManager.setBounds(bounds);
+    await windowManager.focus();
+  }
+
+  @override
+  Future<bool> type(String text) async {
+    _noteForeground();
+    if (_target == 0 || _isWindow(_target) == 0) return false;
+    if (_getForeground() != _target) {
+      _setForeground(_target);
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      if (_getForeground() != _target) return false;
+    }
+    final units = text.replaceAll('\r\n', '\n').codeUnits;
+    const batch = 64; // characters per call
+    for (var i = 0; i < units.length; i += batch) {
+      final part = units.sublist(i, i + batch < units.length ? i + batch : units.length);
+      final inputs = calloc<_Input>(part.length * 2);
+      try {
+        for (var k = 0; k < part.length; k++) {
+          final newline = part[k] == 0x0A;
+          for (final up in [false, true]) {
+            final input = inputs[k * 2 + (up ? 1 : 0)];
+            input.type = _inputKeyboard;
+            input.wVk = newline ? _vkReturn : 0;
+            input.wScan = newline ? 0 : part[k];
+            input.dwFlags = (newline ? 0 : _keyUnicode) | (up ? _keyUp : 0);
+          }
+        }
+        final sent = _sendInput(part.length * 2, inputs, sizeOf<_Input>());
+        if (sent != part.length * 2) return false;
+      } finally {
+        calloc.free(inputs);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    return true;
+  }
+}

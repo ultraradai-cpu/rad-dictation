@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'float_host.dart';
+import 'float_page.dart';
 import 'mic_page.dart';
 import 'report_page.dart';
 import 'services.dart';
@@ -41,6 +43,15 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Rad Dictation'),
         actions: [
+          TextButton.icon(
+            key: const Key('open-float'),
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FloatPage(services: s, host: platformFloatHost())));
+              if (mounted) setState(() {});
+            },
+            icon: const Icon(Icons.picture_in_picture_alt_outlined),
+            label: const Text('Dictate into another program'),
+          ),
           TextButton.icon(
             key: const Key('open-mic'),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MicPage(services: s))),

@@ -1,11 +1,16 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+
+import 'package:window_manager/window_manager.dart';
 
 import 'src/home_page.dart';
 import 'src/services.dart';
 import 'src/theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows || Platform.isLinux) await windowManager.ensureInitialized();
   runApp(RadDictationApp(services: AppServices.start()));
 }
 

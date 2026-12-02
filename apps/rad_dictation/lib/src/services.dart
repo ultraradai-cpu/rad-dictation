@@ -12,6 +12,7 @@ import 'package:rad_core/rad_core.dart';
 import 'package:rad_engine_sherpa/rad_engine_sherpa.dart';
 import 'package:record/record.dart' show InputDevice;
 
+import 'float_host.dart';
 import 'models.dart';
 
 /// Keeps the key that encrypts reports. The real one uses the operating
@@ -59,6 +60,7 @@ class AppSettings {
       final id = j['microphoneId'], label = j['microphoneLabel'];
       if (id is String && id.isNotEmpty) _microphone = InputDevice(id: id, label: label is String ? label : id);
       if (j['dark'] is bool) dark.value = j['dark']! as bool;
+      _floatLayout = FloatLayout.values.where((l) => l.name == j['floatLayout']).firstOrNull ?? FloatLayout.pill;
     } on Object {
       // A damaged settings file only loses the choices; the defaults apply.
     }
@@ -81,10 +83,18 @@ class AppSettings {
     _save();
   }
 
+  /// How the floating window is arranged.
+  FloatLayout get floatLayout => _floatLayout;
+  FloatLayout _floatLayout = FloatLayout.pill;
+  set floatLayout(FloatLayout layout) {
+    _floatLayout = layout;
+    _save();
+  }
+
   void _save() {
     final device = _microphone;
     _file.writeAsStringSync(
-      jsonEncode({'dark': dark.value, if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
+      jsonEncode({'dark': dark.value, 'floatLayout': _floatLayout.name, if (device != null) 'microphoneId': device.id, if (device != null) 'microphoneLabel': device.label}),
       flush: true,
     );
   }
