@@ -131,15 +131,15 @@ void main() {
 
   testWidgets('the layout can be changed and is remembered; closing restores the window', (tester) async {
     await open(tester, fast: '', recheck: '', size: const Size(900, 700));
-    await tester.tap(find.byTooltip('Layout and close'));
+    await tester.tap(find.byKey(const Key('float-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Side panel'));
+    await tester.tap(find.byKey(const Key('float-menu-Side panel')));
     await tester.pumpAndSettle();
     expect(host.entered.last, (FloatLayout.side, true));
     expect(AppSettings(File('${dir.path}/settings.json')).floatLayout, FloatLayout.side);
-    await tester.tap(find.byTooltip('Layout and close'));
+    await tester.tap(find.byKey(const Key('float-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Back to the full window'));
+    await tester.tap(find.byKey(const Key('float-menu-Back to the full window')));
     await tester.pumpAndSettle();
     expect(host.left, isTrue);
   });
@@ -191,14 +191,14 @@ void main() {
   testWidgets('the pill has a grip to drag it by, and the side panel offers the other edge', (tester) async {
     await open(tester, fast: '', recheck: '', size: const Size(900, 700));
     expect(find.byKey(const Key('float-grip')), findsOneWidget);
-    await tester.tap(find.byTooltip('Layout and close'));
+    await tester.tap(find.byKey(const Key('float-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Side panel'));
+    await tester.tap(find.byKey(const Key('float-menu-Side panel')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('float-grip')), findsNothing);
-    await tester.tap(find.byTooltip('Layout and close'));
+    await tester.tap(find.byKey(const Key('float-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Move to the left edge'));
+    await tester.tap(find.byKey(const Key('float-menu-Move to the left edge')));
     await tester.pumpAndSettle();
     expect(services.settings.floatPlacement.sideOnLeft, isTrue);
   });

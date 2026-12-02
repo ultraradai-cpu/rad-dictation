@@ -95,7 +95,7 @@ Rect floatBounds(FloatLayout layout,
 
   switch (layout) {
     case FloatLayout.pill:
-      final w = width(expanded ? 620 : 320), h = barHeight + list;
+      final w = width(expanded ? 620 : 380), h = barHeight + list;
       return placed(Rect.fromLTWH(screen.right - w - margin, screen.top + margin, w, h));
     case FloatLayout.bar:
       final w = width(620), h = barHeight + list;

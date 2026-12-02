@@ -126,6 +126,10 @@ void main() {
 
     await settle();
     await shot('1-pill-idle');
+    await tester.tap(find.byKey(const Key('float-menu')));
+    await shot('0-pill-menu');
+    await tester.tap(find.byKey(const Key('float-menu')));
+    await settle();
     await tester.tap(find.byKey(const Key('float-dictate')));
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -135,9 +139,9 @@ void main() {
     await shot('3-pill-checks-open');
     final state = tester.state<FloatPageState>(find.byType(FloatPage));
     for (final (layout, name) in [(FloatLayout.bar, '4-bar'), (FloatLayout.side, '5-side'), (FloatLayout.strip, '6-strip')]) {
-      await tester.tap(find.byTooltip('Layout and close'));
+      await tester.tap(find.byKey(const Key('float-menu')));
       await settle();
-      await tester.tap(find.text(layout.label));
+      await tester.tap(find.byKey(Key('float-menu-${layout.label}')));
       await shot(name);
     }
     expect(state.untyped, isEmpty);
