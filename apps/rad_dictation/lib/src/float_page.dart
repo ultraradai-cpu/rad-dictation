@@ -74,8 +74,9 @@ class FloatPageState extends State<FloatPage> {
     unawaited(_place());
   }
 
+  /// MedASR writes the live text and the final text; Parakeet is the second opinion.
   TwoPassController _controller(SpeechEngine fast, SpeechEngine recheck) =>
-      TwoPassController(live: fast, recheck: recheck, lexicon: s.lexicon);
+      TwoPassController(live: recheck, recheck: recheck, check: fast, lexicon: s.lexicon);
 
   // How tall the list of words to check is: a heading line, then a row per word.
   double get _listHeight {

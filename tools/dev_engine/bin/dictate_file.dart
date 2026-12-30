@@ -4,6 +4,7 @@
 // Usage:
 //   dart run bin/dictate_file.dart <file.wav> <parakeet_model_dir> [whisper_model | medasr:<model_dir>] [--fast] [--prompt=...]
 //       [--medical=words.txt --english=words.txt --phrases=phrases.txt] [--personal=words.jsonl] [--recheck=end]
+//       [--layers=medasr-live]
 //
 // --recheck=end holds every re-check until the recording has finished, as a sign-off pass would.
 //
@@ -76,7 +77,13 @@ Future<void> main(List<String> argv) async {
   String t() => (clock.elapsedMilliseconds / 1000).toStringAsFixed(1).padLeft(6);
   final source = NotifyingSource(WavFileSource(File(args[0]), realTime: realTime));
   final atEnd = argv.contains('--recheck=end');
-  final controller = TwoPassController(live: live, recheck: atEnd ? DeferredEngine(recheck, source.finished.future) : recheck, prompt: prompt, lexicon: lexicon);
+  // --layers=medasr-live: the re-check engine also writes the live text, and the first
+  // engine (Parakeet) becomes the second opinion read at each pause, as in the app.
+  final medasrLive = argv.contains('--layers=medasr-live');
+  final strong = atEnd ? DeferredEngine(recheck, source.finished.future) : recheck;
+  final controller = medasrLive
+      ? TwoPassController(live: recheck, recheck: strong, check: live, prompt: prompt, lexicon: lexicon)
+      : TwoPassController(live: live, recheck: strong, prompt: prompt, lexicon: lexicon);
   int? audioEndedAt;
   unawaited(source.finished.future.then((_) => audioEndedAt = clock.elapsedMilliseconds));
   var sentences = 0, flagged = 0, drafts = 0, needReview = 0, critical = 0;

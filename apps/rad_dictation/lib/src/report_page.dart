@@ -177,8 +177,10 @@ class ReportPageState extends State<ReportPage> {
     _syncFromReport();
   }
 
+  /// MedASR writes the live text and the final text; Parakeet reads each
+  /// finished sentence as a second opinion (see docs/engine-layers.md).
   TwoPassController _newController(SpeechEngine fast, SpeechEngine recheck) =>
-      TwoPassController(live: fast, recheck: recheck, lexicon: s.lexicon);
+      TwoPassController(live: recheck, recheck: recheck, check: fast, lexicon: s.lexicon);
 
   @override
   void dispose() {

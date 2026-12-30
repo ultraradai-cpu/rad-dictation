@@ -212,4 +212,44 @@ void main() {
       expect(isLikelyAside('thank you please you is the seen', lex), isFalse);
     });
   });
+
+  group('second-opinion engine', () {
+    test('the re-check is compared with the second opinion, read part by part as each part ends', () async {
+      final live = FakeEngine('live', (call, a) async => 'live text');
+      final recheck = FakeEngine('strong', (call, a) async => 'final text');
+      final check = FakeEngine('check', (call, a) async => 'other text');
+      final r = (await TwoPassController(live: live, recheck: recheck, check: check).run(MemoryAudioSource(oneSentence)).toList())
+          .whereType<SentenceRechecked>()
+          .single;
+      expect(r.heard, 'other text');
+      expect(r.rechecked, 'final text');
+      expect(check.lengthsMs.single, recheck.lengthsMs.single); // one part: the same audio, once
+    });
+    test('a sentence spoken in two parts gets the second opinion of both parts, joined', () async {
+      final live = FakeEngine('live', (call, a) async => 'live');
+      final recheck = FakeEngine('strong', (call, a) async => 'final text');
+      final check = FakeEngine('check', (call, a) async => 'part $call');
+      final r = (await TwoPassController(live: live, recheck: recheck, check: check, liveIntervalMs: 100000).run(MemoryAudioSource(onePausedSentence)).toList())
+          .whereType<SentenceRechecked>()
+          .single;
+      expect(r.heard, 'part 1 part 2');
+    });
+    test('if the second opinion fails, the live text stands in and the sentence still finishes', () async {
+      final live = FakeEngine('live', (call, a) async => 'live text');
+      final recheck = FakeEngine('strong', (call, a) async => 'final text');
+      final check = FakeEngine('check', (call, a) async => throw StateError('broken'));
+      final updates = await TwoPassController(live: live, recheck: recheck, check: check).run(MemoryAudioSource(oneSentence)).toList();
+      expect(updates.whereType<SentenceRechecked>().single.heard, 'live text');
+      expect(updates.whereType<EngineFailed>(), isEmpty);
+    });
+    test('one engine can do both the live text and the re-check', () async {
+      final medasr = FakeEngine('medasr', (call, a) async => 'final text');
+      final check = FakeEngine('check', (call, a) async => 'final text');
+      final r = (await TwoPassController(live: medasr, recheck: medasr, check: check).run(MemoryAudioSource(oneSentence)).toList())
+          .whereType<SentenceRechecked>()
+          .single;
+      expect(r.text, 'final text');
+      expect(r.needsReview, isFalse);
+    });
+  });
 }

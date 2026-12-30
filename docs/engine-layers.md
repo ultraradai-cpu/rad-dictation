@@ -49,7 +49,44 @@ Critical flags: Parakeet as second opinion 12 of 80 sentences, TinyASR 28 of 80.
 Remaining wrong final words: "the cal sac" (thecal sac, never flagged by Parakeet), "cacum",
 "pelviic", and "BIRADS three" for TIRADS three (US voice; flagged only with TinyASR).
 
-## Conclusions
+## After the two merge fixes (same 80 sentences)
+
+Fixes: neighbouring words that together form a medical term are joined ("the cal sac" ->
+"thecal sac"); the same thing written differently is no longer a difference ("9mm" / "9 mm",
+"18 by 14" / "18 x 14", "echo texture" / "echotexture", "disk" / "disc", British / American
+spelling); a garbled spelling of a look-alike word is not critical when it clearly starts like
+the kept word ("hyperkoic" -> hyperechoic), but stays critical when it starts like the other
+of the pair ("hypoitoic"); no phrase-continuation flag after a number, or when the kept words
+are all medical terms. A small list of missing radiology words was added
+(`apps/rad_dictation/assets/lexicon/medical_extra.txt`).
+
+| Combination | Errors per 100 words | Key missed | Sentences flagged | Unflagged wrong |
+|---|---|---|---|---|
+| MedASR alone | 1.5 | 2.5 | 0 | 10 |
+| **Parakeet + MedASR** | **0.7** | **1.5** | **10** | **2** |
+| TinyASR + MedASR | 1.2 | 2.2 | 13 | 3 |
+| Parakeet + TinyASR + MedASR, flag if either disagrees | 0.7 | 1.5 | 19 | 1 |
+
+The rules were written after looking at these sentences, so these figures are optimistic;
+a fresh set (or real dictation) must confirm them.
+
+With the fixes, Parakeet is a better second opinion than TinyASR. TinyASR was not added.
+
+## The layers now in the app
+
+- Live text while speaking: MedASR, re-reading the growing sentence.
+- Final text: MedASR over the whole sentence.
+- Second opinion: Parakeet, reading each part as it ends (so little is left at the pause);
+  its text is merged with MedASR's to flag doubtful words.
+
+10-sentence dictation (77 s of speech, room noise), played in real time on 4 cores:
+
+| Layers | Live-text cost per call | Wait after a pause | Final sentences right | Flags |
+|---|---|---|---|---|
+| Before: Parakeet live, MedASR re-check | 0.40 s | 0.4 s | 9 of 10 | 1 |
+| Now: MedASR live and final, Parakeet second opinion | 0.15 s | 0.8 s | 10 of 10 | 0 |
+
+## Earlier conclusions (before the fixes)
 1. MedASR must decide the final text. Swapping roles or leaving it out multiplies errors.
 2. MedASR is also the best live layer: most accurate and cheapest when re-decoded every 0.4 s.
 3. TinyASR is a useful cheap second opinion: it catches more wrong words than Parakeet

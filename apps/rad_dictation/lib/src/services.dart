@@ -348,7 +348,7 @@ class AppServices {
 
     Future<Set<String>> list(String name) async =>
         const LineSplitter().convert(await rootBundle.loadString('assets/lexicon/$name')).map((l) => l.trim().toLowerCase()).where((l) => l.isNotEmpty).toSet();
-    final base = SetLexicon(medical: await list('medical.txt'), ordinary: await list('english.txt'), phrases: await list('phrases.txt'));
+    final base = SetLexicon(medical: [...await list('medical.txt'), ...await list('medical_extra.txt')], ordinary: await list('english.txt'), phrases: await list('phrases.txt'));
 
     final starter = jsonDecode(await rootBundle.loadString('assets/templates/starter.json')) as Map<String, Object?>;
     final templates = [

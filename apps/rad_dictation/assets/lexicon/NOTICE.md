@@ -26,3 +26,8 @@ which are built from SCOWL (Spell Checker Oriented Word Lists).
 
 SCOWL is itself built from several sources, each with its own permissive notice; the full list is in the
 `copyright` file of the `wamerican` package and must be shipped with the app's licences.
+
+## medical_extra.txt
+
+Radiology terms missing from the RadLex selection above (for example "thecal", "TIRADS",
+"hydroureteronephrosis"), written by the project team. No third-party source.

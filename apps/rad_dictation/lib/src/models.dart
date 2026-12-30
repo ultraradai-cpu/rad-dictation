@@ -43,7 +43,7 @@ const _base = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-model
 const fastModel = ModelSpec(
   kind: SherpaModelKind.parakeetTdt,
   title: 'Parakeet TDT 0.6B v2 (NVIDIA)',
-  use: 'Writes the draft text while you speak.',
+  use: 'Reads each finished sentence a second time, to find doubtful words.',
   folder: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8',
   url: '$_base/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2',
   megabytes: 460,
@@ -55,7 +55,7 @@ const fastModel = ModelSpec(
 const recheckModel = ModelSpec(
   kind: SherpaModelKind.medAsrCtc,
   title: 'MedASR (Google)',
-  use: 'Re-checks each sentence at a pause. Trained on medical dictation.',
+  use: 'Writes the text while you speak, and the final text. Trained on medical dictation.',
   folder: 'sherpa-onnx-medasr-ctc-en-int8-2025-12-25',
   url: '$_base/sherpa-onnx-medasr-ctc-en-int8-2025-12-25.tar.bz2',
   megabytes: 126,

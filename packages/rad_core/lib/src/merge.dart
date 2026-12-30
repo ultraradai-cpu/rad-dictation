@@ -73,6 +73,16 @@ const _numberWords = {
   'eight': '8', 'nine': '9', 'ten': '10', 'eleven': '11', 'twelve': '12', 'thirteen': '13', 'fourteen': '14',
   'fifteen': '15', 'sixteen': '16', 'seventeen': '17', 'eighteen': '18', 'nineteen': '19', 'twenty': '20',
 };
+/// British and American spellings, and the two spellings of disc, count as one word.
+const _spellings = {
+  'disk': 'disc', 'disks': 'discs', 'caecum': 'cecum', 'caecal': 'cecal', 'oedema': 'edema', 'oedematous': 'edematous',
+  'oesophagus': 'esophagus', 'oesophageal': 'esophageal', 'haemangioma': 'hemangioma', 'haematoma': 'hematoma',
+  'haemorrhage': 'hemorrhage', 'haemorrhagic': 'hemorrhagic', 'anaemia': 'anemia', 'foetal': 'fetal', 'foetus': 'fetus',
+  'paediatric': 'pediatric', 'tumour': 'tumor', 'tumours': 'tumors', 'calibre': 'caliber', 'centre': 'center',
+  'fibre': 'fiber', 'colour': 'color', 'oestrogen': 'estrogen', 'haemoglobin': 'hemoglobin', 'leucocyte': 'leukocyte',
+  'visualised': 'visualized', 'visualise': 'visualize', 'localised': 'localized', 'generalised': 'generalized',
+  'characterised': 'characterized', 'organised': 'organized', 'grey': 'gray', 'ischaemia': 'ischemia', 'ischaemic': 'ischemic',
+};
 const _unitForms = {
   'centimeter': 'cm', 'centimeters': 'cm', 'centimetre': 'cm', 'centimetres': 'cm',
   'millimeter': 'mm', 'millimeters': 'mm', 'millimetre': 'mm', 'millimetres': 'mm',
@@ -83,7 +93,7 @@ const _unitForms = {
 /// so they are not reported as a difference.
 String _key(String token) {
   final k = token.toLowerCase().replaceAll(RegExp(r"^[^a-z0-9]+|[^a-z0-9]+$"), '');
-  return _numberWords[k] ?? _unitForms[k] ?? k;
+  return _numberWords[k] ?? _unitForms[k] ?? _spellings[k] ?? k;
 }
 
 /// True if [word] is one where a mistake changes the meaning of a report: a
@@ -113,8 +123,84 @@ double _alike(List<String> a, List<String> b) {
   return 1 - prev[y.length] / longest;
 }
 
+/// Small words that are never treated as the second half of a split word:
+/// "a typical" stays two words even though "atypical" is a medical term.
+const _smallWords = {'a', 'an', 'the', 'is', 'in', 'on', 'of', 'to', 'and', 'or', 'no', 'at', 'as', 'by', 'it', 'be', 'are', 'was', 'with', 'for', 'not'};
+
+/// Joins two neighbouring words when together they make a medical term and
+/// apart they do not make sense as two words: "the cal sac" -> "thecal sac",
+/// "is chemia" -> "ischemia". A pair is joined only if the joined word is a
+/// medical term, is not an everyday word, and one half is not a known word or
+/// is a short fragment (three letters or fewer) that is not a common small word.
+/// "a typical" is not joined: both halves are ordinary words.
+List<String> joinSplitWords(List<String> words, Lexicon lexicon) {
+  String bare(String t) => t.toLowerCase().replaceAll(RegExp(r"^[^a-z0-9]+|[^a-z0-9]+$"), '');
+  final out = <String>[];
+  for (var i = 0; i < words.length; i++) {
+    if (i + 1 < words.length) {
+      final x = bare(words[i]), y = bare(words[i + 1]);
+      final joined = x + y;
+      // Only join where nothing but letters separates the halves.
+      final plain = RegExp(r'^[A-Za-z]+$');
+      final first = words[i].replaceAll(RegExp(r'^[^A-Za-z]+'), '');
+      if (x.isNotEmpty && y.isNotEmpty && plain.hasMatch(first) && RegExp(r'^[A-Za-z]').hasMatch(words[i + 1]) &&
+          lexicon.isMedical(joined) && !lexicon.isOrdinary(joined) && !lexicon.isMedical(x) && !lexicon.isMedical(y)) {
+        bool fragment(String w) => !lexicon.knows(w) || (w.length <= 3 && !_smallWords.contains(w));
+        if (fragment(x) || fragment(y)) {
+          final lead = words[i].substring(0, words[i].length - first.length);
+          out.add('$lead$first${words[i + 1].substring(words[i + 1].indexOf(RegExp(r'[A-Za-z]')))}');
+          i++;
+          continue;
+        }
+      }
+    }
+    out.add(words[i]);
+  }
+  return out;
+}
+
 /// Two wordings count as sounding alike at or above this value.
 const _soundsAlike = 0.5;
+
+final _partner = {for (final (a, b) in criticalPairs) ...{a: b, b: a}};
+
+/// True when [wa] is a garbled spelling of [wb] rather than a different
+/// critical word: the re-check wrote real words, the other engine wrote at
+/// least one non-word, the difference contains no number, unit or negation,
+/// and [wa] is clearly closer to [wb] than to [wb] with its look-alike word
+/// swapped for the other of the pair ("hyperhatoic" is closer to
+/// "hyperechoic" than to "hypoechoic"; "distaluretic" is closer to "distal
+/// ureteric" than to "proximal ureteric"). When this cannot be told, the
+/// difference stays critical.
+bool _garbledSame(List<String> wa, List<String> wb, Lexicon lexicon) {
+  if (wa.isEmpty || wb.isEmpty) return false;
+  if (!wb.every(lexicon.knows) || wa.every(lexicon.knows)) return false;
+  for (final w in [...wa, ...wb]) {
+    if (RegExp(r'\d').hasMatch(w) || _negations.contains(w) || _units.contains(w)) return false;
+  }
+  if (wa.any(_criticalWords.contains)) return false; // the other engine wrote a real look-alike word itself
+  final swapped = [for (final w in wb) _partner[w] ?? w];
+  if (swapped.join() == wb.join()) return false;
+  // Look-alike pairs often share an ending ("hyper|echoic", "hypo|echoic"): what
+  // tells them apart is the start. If the garbled word starts like the kept
+  // word and not like its pair, it is the same word.
+  for (final w in wb) {
+    final q = _partner[w];
+    if (q == null) continue;
+    var shared = 0;
+    while (shared < w.length && shared < q.length && w[w.length - 1 - shared] == q[q.length - 1 - shared]) {
+      shared++;
+    }
+    final mine = w.substring(0, w.length - shared), theirs = q.substring(0, q.length - shared);
+    if (mine.length >= 3 && theirs.length >= 3) {
+      final supports = wa.any((t) => t.startsWith(mine)), contradicts = wa.any((t) => t.startsWith(theirs));
+      if (supports && !contradicts) continue;
+      if (contradicts) return false;
+    }
+    if (_alike(wa, wb) < _alike(wa, swapped) + 0.1) return false;
+  }
+  return true;
+}
 
 /// Merges [heard] (fast engine) with [rechecked] (stronger engine).
 MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon) {
@@ -127,8 +213,12 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
         .replaceAllMapped(RegExp(r'(\d)(?=[A-Za-z]\d)'), (m) => '${m[1]} ')
         .replaceAllMapped(RegExp(r'\b([A-Za-z]\d{1,2})-(?=[A-Za-z]\d)'), (m) => '${m[1]} ')
         .replaceAllMapped(RegExp(r'\b[xX](?=\d)'), (m) => 'x ')
-        .replaceAll(RegExp(r'\ba prox\b', caseSensitive: false), 'approx');
-    for (final t in spaced.split(RegExp(r'\s+'))) {
+        .replaceAll(RegExp(r'\ba prox\b', caseSensitive: false), 'approx')
+        // "9mm" and "9 mm", "18 by 14" and "18 x 14", "centre meters" and "centimeters".
+        .replaceAllMapped(RegExp(r'(\d)(mm|cm|ml|cc)\b', caseSensitive: false), (m) => '${m[1]} ${m[2]}')
+        .replaceAllMapped(RegExp(r'(\d)\s+by\s+(?=\d)', caseSensitive: false), (m) => '${m[1]} x ')
+        .replaceAll(RegExp(r'\b(centre|centi|center)\s+met(er|re)s\b', caseSensitive: false), 'centimeters');
+    for (final t in joinSplitWords(spaced.split(RegExp(r'\s+')), lexicon)) {
       final k = _key(t);
       if (k.isEmpty) continue;
       if (_fillers.contains(k)) {
@@ -169,7 +259,17 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
     final Chosen chosen;
     final Importance importance;
     final String reason;
-    if ([...wa, ...wb].any(_isCritical)) {
+    String letters(List<String> w) => w.join().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    if (letters(wa) == letters(wb)) {
+      // Written differently, said the same: "echo texture" / "echotexture", "T-I-R-A-DS3" / "TIRADS 3".
+      chosen = Chosen.rechecked;
+      importance = Importance.none;
+      reason = 'the same words written differently';
+    } else if ([...wa, ...wb].any(_isCritical) && _garbledSame(wa, wb, lexicon)) {
+      chosen = Chosen.rechecked;
+      importance = Importance.none;
+      reason = 'the other engine wrote a garbled form of the same word';
+    } else if ([...wa, ...wb].any(_isCritical)) {
       chosen = Chosen.rechecked;
       importance = Importance.critical;
       reason = 'the engines differ on a side, number, unit, negation or look-alike word';
@@ -217,7 +317,10 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
     // Only for heads that are not everyday words: "ligamentum" expects a few
     // endings, while "cervical" or "severe" can be followed by almost anything.
     final expected = lexicon.isOrdinary(before) ? const <String>{} : lexicon.continuations(before);
-    if (level == Importance.none && expected.isNotEmpty) {
+    // Not after a number or level ("2", "C5"), and not when the kept words are all medical terms.
+    final keptWords = chosen == Chosen.heard ? wa : wb;
+    final keptMedical = keptWords.isNotEmpty && keptWords.every(lexicon.isMedical);
+    if (level == Importance.none && expected.isNotEmpty && !RegExp(r'\d').hasMatch(before) && !keptMedical) {
       bool completes(List<String> w) => w.isNotEmpty && expected.contains(w.first);
       if (!completes(wa) && !completes(wb)) {
         level = Importance.review;

@@ -12,6 +12,12 @@
 /// cutting the sentence up. A part that is only noise or a hesitation sound
 /// is dropped.
 ///
+/// Optionally a third engine, [TwoPassController.check], also reads the whole
+/// sentence at the pause. Its text, not the live engine's, is then what the
+/// re-check is compared with. This lets the most accurate engine do the live
+/// text and the final text, while a different engine gives the second
+/// opinion that flags doubtful words.
+///
 /// Rules the controller keeps:
 /// - A sentence the user has edited is never overwritten by the re-check.
 /// - A late draft never replaces a finished sentence.
@@ -82,7 +88,8 @@ class SentenceRechecked extends DictationUpdate {
   /// back with one action. Nothing is deleted. Always false without a lexicon.
   final bool likelyAside;
 
-  /// The fast engine's text.
+  /// The text the re-check was compared with: the second-opinion engine's
+  /// when the controller has one, otherwise the live engine's.
   final String heard;
 
   /// The stronger engine's text.
@@ -132,6 +139,7 @@ class TwoPassController {
     this.maxSentenceMs = 25000,
     this.prompt,
     this.lexicon,
+    this.check,
   }) : _segmenter = segmenter ?? Segmenter();
 
   /// Fast engine for draft text.
@@ -150,7 +158,12 @@ class TwoPassController {
   /// re-check never has to read more than the engine handles in one go.
   final int maxSentenceMs;
 
-  /// Vocabulary hint passed to both engines.
+  /// Optional second opinion read over the whole sentence at the pause. When
+  /// set, the re-check is merged with this engine's text; when null, with the
+  /// live engine's text. If it fails, the live engine's text is used instead.
+  final SpeechEngine? check;
+
+  /// Vocabulary hint passed to the engines.
   final String? prompt;
 
   /// Word lists used to merge the two engines' text. Without it, the re-check
@@ -194,6 +207,9 @@ class TwoPassController {
         s.heard.add(null);
         s.audioMs += samples.length * 1000 ~/ sampleRate;
         s.hearing.add(_hear(s, part, samples, emit));
+        // The second opinion reads each part as soon as it ends, so little is left at the pause.
+        final c = check;
+        if (c != null) s.checking.add(c.transcribe(samples, prompt: prompt).then<String?>((t) => t, onError: (Object _) => null));
         silenceMs = 0;
         if (s.audioMs >= maxSentenceMs) close();
       }
@@ -282,15 +298,26 @@ class TwoPassController {
       audio.setRange(at, at + p.length, p);
       at += p.length;
     }
+    // The second opinion read each part as it ended. If it failed on any part
+    // that is kept, the live text stands in for the whole sentence.
+    final opinion = check == null
+        ? Future.value(heard)
+        : Future.wait(s.checking).then((texts) {
+            final kept = [for (var i = 0; i < s.parts.length; i++) if (s.heard[i]!.isNotEmpty) texts[i]];
+            if (kept.any((t) => t == null)) return heard;
+            final joined = kept.where((t) => t!.trim().isNotEmpty).join(' ');
+            return joined.isEmpty ? heard : joined;
+          });
     try {
       final better = await recheck.transcribe(audio, prompt: prompt);
-      final merged = lexicon == null ? null : mergeTranscripts(heard, better, lexicon!);
+      final other = await opinion;
+      final merged = lexicon == null ? null : mergeTranscripts(other, better, lexicon!);
       emit(SentenceRechecked(
         s.id,
-        heard: heard,
+        heard: other,
         rechecked: better,
         applied: !_edited.contains(s.id),
-        differences: diffWords(heard, better),
+        differences: diffWords(other, better),
         criticalWords: criticalWordsIn(better),
         merged: merged,
         likelyAside: lexicon != null && isLikelyAside(merged?.text ?? better, lexicon!),
@@ -311,6 +338,9 @@ class _Sentence {
   /// The fast engine's text per part; null until heard, empty if dropped.
   final List<String?> heard = [];
   final List<Future<void>> hearing = [];
+
+  /// The second-opinion engine's text per part; null where it failed.
+  final List<Future<String?>> checking = [];
   int audioMs = 0;
   bool closed = false;
   bool failed = false;
