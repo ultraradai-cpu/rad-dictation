@@ -21,7 +21,7 @@ class RadColors extends ThemeExtension<RadColors> {
 
   final Color ground, panel, bar, card, line, muted, critical, criticalFill, review, reviewFill, ok, soft, stop;
 
-  /// The colour of the sheet the report sits on; null means no sheet (dark).
+  /// The colour of the sheet the report sits on; null means no sheet.
   final Color? page;
 
   static const dark = RadColors(
@@ -37,7 +37,7 @@ class RadColors extends ThemeExtension<RadColors> {
     reviewFill: Color(0xFF3B3320),
     ok: Color(0xFF8FD19E),
     soft: Color(0xFF263040),
-    page: null,
+    page: Color(0xFF161C23),
     stop: Color(0xFFFF5D5D),
   );
 

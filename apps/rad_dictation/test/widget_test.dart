@@ -202,7 +202,7 @@ void main() {
       await openReport(tester);
       await dictate(tester);
       expect(field(tester, 'findings'), 'Calculus in the left kidney.');
-      expect(find.text('1 open'), findsOneWidget);
+      expect(find.text('1 to check'), findsOneWidget);
       expect(find.text('SIDE, NUMBER OR NEGATION'), findsOneWidget);
       expect(find.text('The other engine heard "right".'), findsOneWidget);
       // The doubtful word is marked in the report text itself.
@@ -221,7 +221,7 @@ void main() {
       );
       await tester.tap(find.text('Correct as written'));
       await tester.pump();
-      expect(find.text('nothing open'), findsOneWidget);
+      expect(find.text('nothing to check'), findsOneWidget);
       expect(controller.marks, isEmpty);
     },
   );
@@ -231,7 +231,7 @@ void main() {
     (tester) async {
       await start(tester, fast: 'no fracture', recheck: 'No fracture.');
       await openReport(tester);
-      await tester.tap(find.text('IMPRESSION'));
+      await tester.tap(find.byKey(const Key('target-impression')));
       await tester.pump();
       await dictate(tester);
       await dictate(tester);
@@ -243,9 +243,9 @@ void main() {
   testWidgets('a template can be inserted and undone', (tester) async {
     await start(tester);
     await openReport(tester);
-    await tester.tap(find.byTooltip('Insert a template'));
+    await tester.tap(find.byKey(const Key('template-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('X-ray: Chest X-ray PA, normal'));
+    await tester.tap(find.text('Chest X-ray PA'));
     await tester.pumpAndSettle();
     expect(field(tester, 'findings'), contains('Both lung fields are clear.'));
     expect(field(tester, 'impression'), 'No significant abnormality is seen.');
@@ -273,7 +273,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('signer')), 'Dr Test');
     await tester.tap(find.text('Sign anyway'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('signed by Dr Test'), findsOneWidget);
+    expect(find.textContaining('Signed · Dr Test'), findsOneWidget);
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('section-findings')))
@@ -295,7 +295,7 @@ void main() {
     await tester.tap(find.text('Use the other'));
     await tester.pump();
     expect(field(tester, 'findings'), 'Calculus in the right kidney.');
-    expect(find.text('nothing open'), findsOneWidget);
+    expect(find.text('nothing to check'), findsOneWidget);
   });
 
   testWidgets(
@@ -392,8 +392,10 @@ void main() {
       await start(tester);
       await openReport(tester);
       expect(services.settings.dark.value, isTrue);
-      await tester.tap(find.text('Light'));
-      await tester.pump();
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Light screen'));
+      await tester.pumpAndSettle();
       expect(services.settings.dark.value, isFalse);
       expect(
         AppSettings(File('${dir.path}/settings.json')).dark.value,

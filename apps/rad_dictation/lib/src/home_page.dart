@@ -57,6 +57,15 @@ class ReportSummary {
     return DateTime(v[0], v[1], v[2], v[3], v[4], v[5]);
   }
 
+  /// A short name for a report: the first sentence of the technique, or of
+  /// the findings, without "was performed". Empty when there is no text.
+  static String titleOf(Report r) {
+    final technique = _firstSentence(r.text(Section.technique));
+    final findings = r.text(Section.findings).trim().replaceAll(RegExp(r'\s+'), ' ');
+    final title = technique.isNotEmpty ? technique : _firstSentence(findings);
+    return title.replaceFirst(RegExp(r'\s+(was|were) performed\.?$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+
   static ReportSummary of(ReportStore store, String id) {
     final started = startedFromId(id) ?? DateTime.fromMillisecondsSinceEpoch(0);
     try {
@@ -241,7 +250,7 @@ class _HomePageState extends State<HomePage> {
     );
     final links = <(String, void Function())>[
       ('Dictate into another program', openFloat),
-      ('My words', () => _go(WordsPage(services: s))),
+      ('My words and macros', () => _go(WordsPage(services: s))),
       ('Microphone', () => _go(MicPage(services: s))),
       ('Speech models', () => _go(SetupPage(services: s))),
       ('Signing and recovery', () => _go(RecoveryKeyPage(services: s))),
@@ -345,30 +354,32 @@ class _HomePageState extends State<HomePage> {
             ),
           )
         else ...[
-          TextButton(
+          OutlinedButton.icon(
             key: const Key('open-float'),
             onPressed: openFloat,
-            child: const Text('Dictate into another program'),
+            icon: const Icon(Icons.picture_in_picture_alt_outlined, size: 18),
+            label: const Text('Dictate into another program'),
           ),
+          const SizedBox(width: 6),
           TextButton(
             key: const Key('open-words'),
             onPressed: () => _go(WordsPage(services: s)),
-            child: const Text('My words'),
+            child: const Text('My words and macros'),
           ),
-          TextButton(
-            key: const Key('open-mic'),
-            onPressed: () => _go(MicPage(services: s)),
-            child: const Text('Microphone'),
-          ),
-          TextButton(
-            key: const Key('open-models'),
-            onPressed: () => _go(SetupPage(services: s)),
-            child: const Text('Speech models'),
-          ),
-          TextButton(
-            key: const Key('open-recovery'),
-            onPressed: () => _go(RecoveryKeyPage(services: s)),
-            child: const Text('Signing and recovery'),
+          PopupMenuButton<int>(
+            key: const Key('settings'),
+            tooltip: 'Settings',
+            onSelected: (i) => links[i].$2(),
+            itemBuilder: (_) => [
+              for (var i = 2; i < links.length; i++) PopupMenuItem(value: i, child: Text(links[i].$1)),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('Settings', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w500)),
+                Icon(Icons.arrow_drop_down, size: 20, color: Theme.of(context).colorScheme.primary),
+              ]),
+            ),
           ),
         ],
         const SizedBox(width: 12),
@@ -497,8 +508,8 @@ class _HomePageState extends State<HomePage> {
               child: Muted('Reading older reports...'),
             ),
           const SizedBox(height: 12),
-          const Muted(
-            'Reports are stored encrypted on this computer. Nothing is sent anywhere.',
+          Muted(
+            'Microphone: ${s.settings.microphone?.label ?? 'Windows default'}   ·   Speech models: ${ready ? 'installed' : 'not installed'}   ·   Reports encrypted on this computer, nothing sent anywhere',
             size: 12,
           ),
         ],

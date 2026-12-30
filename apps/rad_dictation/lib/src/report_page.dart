@@ -9,6 +9,8 @@ import 'package:rad_checks/rad_checks.dart';
 import 'package:rad_core/rad_core.dart';
 
 import 'brand.dart';
+import 'home_page.dart' show ReportSummary;
+import 'words_page.dart';
 import 'mic_page.dart';
 import 'mic_source.dart';
 import 'services.dart';
@@ -722,44 +724,34 @@ class ReportPageState extends State<ReportPage> {
                 const SizedBox(width: 12),
                 Flexible(
                   child: Text(
-                    signed ? 'Report, signed by ${report.signedBy}' : 'Report',
+                    ReportSummary.titleOf(report).isEmpty ? 'New report' : ReportSummary.titleOf(report),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 15.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
+                const SizedBox(width: 12),
+                _StatusTag(
+                  key: const Key('status-tag'),
+                  text: signed ? (narrow ? 'Signed' : 'Signed · ${report.signedBy}') : 'Draft',
+                  colour: signed ? rad.ok : rad.muted,
+                ),
                 if (!narrow) ...[
-                  const SizedBox(width: 16),
-                  Icon(Icons.check, size: 14, color: rad.ok),
+                  const SizedBox(width: 14),
+                  Icon(Icons.lock_outline, size: 13, color: rad.muted),
                   const SizedBox(width: 4),
                   Text(
-                    'Saved on this PC',
-                    style: TextStyle(fontSize: 12, color: rad.ok),
+                    'Saved, encrypted, on this PC',
+                    style: TextStyle(fontSize: 12, color: rad.muted),
                   ),
                 ],
               ],
             ),
             actions: [
               if (!narrow) ...[
-                ValueListenableBuilder<bool>(
-                  valueListenable: s.settings.dark,
-                  builder: (context, dark, _) => SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    style: const ButtonStyle(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    segments: const [
-                      ButtonSegment(value: true, label: Text('Dark')),
-                      ButtonSegment(value: false, label: Text('Light')),
-                    ],
-                    selected: {dark},
-                    onSelectionChanged: (v) => s.settings.setDark(v.first),
-                  ),
-                ),
-                const SizedBox(width: 12),
                 OutlinedButton(
                   onPressed: _copy,
                   child: const Text('Copy to RIS'),
@@ -783,6 +775,7 @@ class ReportPageState extends State<ReportPage> {
                   'redo' => _guard(session.redo),
                   'copy' => unawaited(_copy()),
                   'theme' => s.settings.setDark(!s.settings.dark.value),
+                  'mic' => _openMic(),
                   'delete' => unawaited(_deleteDraft()),
                   _ => null,
                 },
@@ -791,12 +784,6 @@ class ReportPageState extends State<ReportPage> {
                     const PopupMenuItem(
                       value: 'copy',
                       child: Text('Copy to RIS'),
-                    ),
-                    PopupMenuItem(
-                      value: 'theme',
-                      child: Text(
-                        s.settings.dark.value ? 'Light screen' : 'Dark screen',
-                      ),
                     ),
                     const PopupMenuDivider(),
                   ],
@@ -813,6 +800,16 @@ class ReportPageState extends State<ReportPage> {
                     value: 'redo',
                     enabled: report.canRedo && !busy,
                     child: const Text('Redo'),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(
+                    value: 'theme',
+                    child: Text(s.settings.dark.value ? 'Light screen' : 'Dark screen'),
+                  ),
+                  PopupMenuItem(
+                    value: 'mic',
+                    enabled: !busy,
+                    child: Text('Microphone: ${s.settings.microphone?.label ?? 'Windows default'}'),
                   ),
                   if (!signed) ...[
                     const PopupMenuDivider(),
@@ -884,64 +881,8 @@ class ReportPageState extends State<ReportPage> {
     final sections = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final section in Section.values) ...[
-          InkWell(
-            onTap: signed ? null : () => _target(section),
-            child: Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 2),
-              child: Row(
-                children: [
-                  Text(
-                    _sectionNames[section]!.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1,
-                      color: session.target == section
-                          ? Theme.of(context).colorScheme.primary
-                          : rad.muted,
-                    ),
-                  ),
-                  if (session.target == section && !signed) ...[
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.mic,
-                      size: 13,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    Text(
-                      ' dictation goes here',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          TextField(
-            key: Key('section-${section.name}'),
-            controller: _text[section],
-            focusNode: _focus[section],
-            readOnly: signed,
-            minLines: section == Section.findings ? 6 : 1,
-            maxLines: null,
-            style: body,
-            onChanged: (v) => _typed(section, v),
-            onTap: () => _target(section),
-            decoration: InputDecoration(
-              isDense: true,
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.only(bottom: 14),
-              hintText: signed || session.target != section
-                  ? null
-                  : 'Dictate or type here.',
-              hintStyle: body.copyWith(color: rad.muted.withValues(alpha: 0.7)),
-            ),
-          ),
-        ],
+        for (final section in Section.values)
+          _sectionBlock(section, signed, body),
       ],
     );
     return SingleChildScrollView(
@@ -968,9 +909,103 @@ class ReportPageState extends State<ReportPage> {
     );
   }
 
+  /// One section of the report: its name, where dictation goes, and its text.
+  Widget _sectionBlock(Section section, bool signed, TextStyle body) {
+    final rad = context.rad;
+    final primary = Theme.of(context).colorScheme.primary;
+    final here = session.target == section && !signed;
+    final empty = (_text[section]?.text ?? '').trim().isEmpty;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(left: 14),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: here ? primary : Colors.transparent, width: 3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 30,
+            child: Row(
+              children: [
+                Text(
+                  _sectionNames[section]!.toUpperCase(),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1, color: here ? primary : rad.muted),
+                ),
+                const SizedBox(width: 10),
+                if (here)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: primary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(4)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(_recording ? Icons.graphic_eq : Icons.mic, size: 12, color: primary),
+                      const SizedBox(width: 4),
+                      Text(_recording ? 'Dictating here' : 'Dictation goes here', style: TextStyle(fontSize: 11, color: primary, fontWeight: FontWeight.w600)),
+                    ]),
+                  )
+                else if (!signed)
+                  TextButton(
+                    key: Key('target-${section.name}'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 24),
+                      foregroundColor: rad.muted,
+                      textStyle: const TextStyle(fontSize: 11.5),
+                    ),
+                    onPressed: () => _target(section),
+                    child: const Text('Dictate here'),
+                  ),
+              ],
+            ),
+          ),
+          TextField(
+            key: Key('section-${section.name}'),
+            controller: _text[section],
+            focusNode: _focus[section],
+            readOnly: signed,
+            minLines: section == Section.findings ? 5 : 1,
+            maxLines: null,
+            style: body,
+            onChanged: (v) => _typed(section, v),
+            onTap: () => _target(section),
+            decoration: InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.only(bottom: 12),
+              hintText: signed ? null : (here ? 'Dictate or type here.' : (empty ? 'Empty' : null)),
+              hintStyle: (here ? body : body.copyWith(fontSize: 14)).copyWith(color: rad.muted.withValues(alpha: here ? 0.75 : 0.55)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openMic() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => MicPage(services: s)))
+      .then((_) => mounted ? setState(() {}) : null);
+
+  /// A menu button in the bottom bar: a label and a small arrow.
+  Widget _menuLabel(String text, {required bool enabled}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.only(left: 14, right: 8),
+      decoration: BoxDecoration(
+        border: Border.all(color: enabled ? scheme.outline : scheme.outline.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(text, style: TextStyle(fontSize: 14, color: enabled ? null : context.rad.muted)),
+        const SizedBox(width: 4),
+        Icon(Icons.arrow_drop_down, size: 20, color: enabled ? null : context.rad.muted),
+      ]),
+    );
+  }
+
   Widget _dictationBar(bool signed, bool busy) {
     final rad = context.rad;
-    final scheme = Theme.of(context).colorScheme;
     final status = _loadingModels
         ? 'Loading the speech models...'
         : _finishing
@@ -980,11 +1015,14 @@ class ReportPageState extends State<ReportPage> {
         : signed
         ? 'This report is signed.'
         : 'Press the microphone to dictate into ${_sectionNames[session.target]}.';
+    final signedNote = 'Signed by ${report.signedBy}. Reopen it from the top bar to make changes.';
     final detail = _recording
         ? (session.liveText.isEmpty
               ? 'Each sentence is re-checked about a second after you pause.'
               : session.liveText)
-        : 'F2 starts and stops dictation. Select a wrong word and dictate to replace it.';
+        : signed
+        ? signedNote
+        : '${s.settings.microphone?.label ?? 'Windows default microphone'}  ·  F2 starts and stops  ·  select a word and dictate to replace it';
     return Container(
       decoration: BoxDecoration(
         color: rad.bar,
@@ -1065,26 +1103,59 @@ class ReportPageState extends State<ReportPage> {
           ),
           const SizedBox(width: 12),
           PopupMenuButton<ReportTemplate>(
-            tooltip: 'Insert a template',
+            key: const Key('template-menu'),
+            tooltip: 'Insert a normal template',
             enabled: !signed && !busy,
             onSelected: (t) => _guard(() => applyTemplate(report, t)),
+            itemBuilder: (context) {
+              final byModality = <String, List<ReportTemplate>>{};
+              for (final t in s.templates) {
+                byModality.putIfAbsent(t.modality, () => []).add(t);
+              }
+              return [
+                for (final e in byModality.entries) ...[
+                  PopupMenuItem<ReportTemplate>(
+                    enabled: false,
+                    height: 30,
+                    child: Text(e.key, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: context.rad.muted)),
+                  ),
+                  for (final t in e.value)
+                    PopupMenuItem(value: t, height: 38, child: Text(t.name.replaceFirst(RegExp(r',\s*normal$'), ''))),
+                ],
+              ];
+            },
+            child: _menuLabel('Template', enabled: !signed && !busy),
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<Macro?>(
+            key: const Key('macro-menu'),
+            tooltip: 'Insert a macro',
+            enabled: !signed && !busy,
+            onSelected: (m) {
+              if (m == null) {
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => WordsPage(services: s, startOnMacros: true)))
+                    .then((_) => mounted ? setState(() {}) : null);
+              } else {
+                _guard(() => report.append(session.target, m.text, source: Source.macro));
+              }
+            },
             itemBuilder: (context) => [
-              for (final t in s.templates)
-                PopupMenuItem(
-                  value: t,
-                  child: Text('${t.modality}: ${t.name}'),
+              for (final m in s.macros.all)
+                PopupMenuItem<Macro?>(
+                  value: m,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      Text(m.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: context.rad.muted)),
+                    ]),
+                  ),
                 ),
+              if (s.macros.all.isNotEmpty) const PopupMenuDivider(),
+              PopupMenuItem<Macro?>(value: null, child: Text(s.macros.all.isEmpty ? 'No macros yet. Add some...' : 'Edit macros...')),
             ],
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                border: Border.all(color: scheme.outline),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text('Normal template'),
-            ),
+            child: _menuLabel('Macro', enabled: !signed && !busy),
           ),
           const SizedBox(width: 8),
           OutlinedButton(
@@ -1093,22 +1164,6 @@ class ReportPageState extends State<ReportPage> {
                 : null,
             child: const Text('Undo'),
           ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: busy
-                ? null
-                : () => Navigator.of(context)
-                      .push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => MicPage(services: s),
-                        ),
-                      )
-                      .then((_) => mounted ? setState(() {}) : null),
-            child: Text(
-              s.settings.microphone?.label ?? 'Microphone',
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
         ],
       ),
     );
@@ -1116,7 +1171,6 @@ class ReportPageState extends State<ReportPage> {
 
   Widget _sidePanel() {
     final rad = context.rad;
-    final theme = Theme.of(context);
     final review = session.toReview, asides = session.asides;
     final unknown = report.isSigned
         ? const <String>[]
@@ -1130,28 +1184,47 @@ class ReportPageState extends State<ReportPage> {
       padding: const EdgeInsets.all(16),
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'To check before signing',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                report.isSigned ? 'Signed' : 'Before signing',
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
             ),
-            Text(
-              review.isEmpty ? 'nothing open' : '${review.length} open',
-              key: const Key('open-count'),
-              style: small,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: review.isEmpty ? rad.soft.withValues(alpha: 0.6) : rad.reviewFill,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                review.isEmpty ? 'nothing to check' : '${review.length} to check',
+                key: const Key('open-count'),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: review.isEmpty ? rad.muted : rad.review),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        if (review.isEmpty && session.sentences.isEmpty && offer == null)
-          Text(
-            'Words the two speech engines disagree on appear here and are marked in the report.',
-            style: small,
+        const SizedBox(height: 14),
+        if (review.isEmpty && offer == null)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.check_circle_outline, size: 18, color: session.sentences.isEmpty ? rad.muted : rad.ok),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  report.isSigned
+                      ? 'Signed by ${report.signedBy}. The text is locked.'
+                      : session.sentences.isEmpty
+                      ? 'Doubtful words are listed here as you dictate, and marked in the report.'
+                      : 'Every dictated sentence was checked by both engines; nothing needs a look.',
+                  style: small,
+                ),
+              ),
+            ],
           ),
+        if (review.isEmpty && offer == null) const SizedBox(height: 10),
         for (final sentence in review) ...[
           _reviewCard(sentence),
           const SizedBox(height: 10),
@@ -1233,32 +1306,44 @@ class ReportPageState extends State<ReportPage> {
             const SizedBox(height: 8),
           ],
         ],
-        const SizedBox(height: 6),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('Patient sex for the checks: ', style: small),
-            DropdownButton<String?>(
-              value: _sex,
-              isDense: true,
-              underline: const SizedBox.shrink(),
-              style: theme.textTheme.bodyMedium,
-              items: const [
-                DropdownMenuItem(value: null, child: Text('not given')),
-                DropdownMenuItem(value: 'male', child: Text('male')),
-                DropdownMenuItem(value: 'female', child: Text('female')),
+        const SizedBox(height: 14),
+        Divider(color: rad.line, height: 1),
+        const SizedBox(height: 14),
+        Row(children: [
+          const Expanded(child: Text('Report checks', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700))),
+          if (!report.isSigned)
+            TextButton(
+              key: const Key('check-now'),
+              onPressed: _recording || _finishing ? null : _runChecks,
+              child: const Text('Check now'),
+            ),
+        ]),
+        Text(
+          'Impression against findings: side, present or absent, sizes, sex. They also run when you sign, and do not catch every error.',
+          style: TextStyle(fontSize: 12, color: rad.muted),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          Text('Patient', style: small),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SegmentedButton<String?>(
+              key: const Key('patient-sex'),
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact, textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12.5))),
+              segments: const [
+                ButtonSegment(value: null, label: Text('Not given')),
+                ButtonSegment(value: 'female', label: Text('Female')),
+                ButtonSegment(value: 'male', label: Text('Male')),
               ],
-              onChanged: (v) => setState(() {
-                _sex = v;
+              selected: {_sex},
+              onSelectionChanged: (v) => setState(() {
+                _sex = v.first;
                 _checks = null;
               }),
             ),
-          ],
-        ),
-        Text(
-          'Impression checks (side, present or absent, sizes) run when you sign.',
-          style: TextStyle(fontSize: 12, color: rad.muted),
-        ),
+          ),
+        ]),
       ],
     );
   }
@@ -1458,6 +1543,22 @@ class ReportPageState extends State<ReportPage> {
       ),
     );
   }
+}
+
+/// A small tag in the header: Draft or Signed.
+class _StatusTag extends StatelessWidget {
+  const _StatusTag({super.key, required this.text, required this.colour});
+  final String text;
+  final Color colour;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          border: Border.all(color: colour.withValues(alpha: 0.5)),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: colour, fontWeight: FontWeight.w600)),
+      );
 }
 
 class _Notice extends StatelessWidget {

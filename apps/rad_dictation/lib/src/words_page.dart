@@ -9,15 +9,18 @@ enum _Tab { words, corrections, macros }
 
 /// The radiologist's own words, the corrections the app makes by itself, and macros.
 class WordsPage extends StatefulWidget {
-  const WordsPage({super.key, required this.services});
+  const WordsPage({super.key, required this.services, this.startOnMacros = false});
   final AppServices services;
+
+  /// Open on the Macros tab (from the report screen's Macro menu).
+  final bool startOnMacros;
 
   @override
   State<WordsPage> createState() => _WordsPageState();
 }
 
 class _WordsPageState extends State<WordsPage> {
-  var _tab = _Tab.words;
+  late var _tab = widget.startOnMacros ? _Tab.macros : _Tab.words;
   final _word = TextEditingController();
   final _from = TextEditingController();
   final _to = TextEditingController();

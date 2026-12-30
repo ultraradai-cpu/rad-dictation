@@ -60,7 +60,7 @@ void main() {
 
     Future<void> shot(String name, Widget page, {bool settle = true, Future<void> Function()? then}) async {
       for (final dark in [false, true]) {
-        await tester.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false, theme: radTheme(dark: dark), home: page));
+        await tester.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false, theme: radTheme(dark: dark), home: KeyedSubtree(key: ValueKey('$name-$dark'), child: page)));
         for (var i = 0; i < 15; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
@@ -81,5 +81,8 @@ void main() {
     await shot('5-words', WordsPage(services: services));
     await shot('6-float', FloatPage(services: services, host: _Host()));
     await shot('7-macros', WordsPage(services: services), then: () => tester.tap(find.textContaining('Macros')));
+    await shot('8-template-menu', ReportPage(services: services, reportId: 'r-20261202-094230'), then: () => tester.tap(find.byKey(const Key('template-menu'))));
+    await shot('9-macro-menu', ReportPage(services: services, reportId: 'r-20261202-094230'), then: () => tester.tap(find.byKey(const Key('macro-menu'))));
+    await shot('10-signed', ReportPage(services: services, reportId: 'r-20261202-091500'));
   }, skip: out.isEmpty, timeout: const Timeout(Duration(minutes: 5)));
 }

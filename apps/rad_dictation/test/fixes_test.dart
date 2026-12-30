@@ -344,4 +344,20 @@ void main() {
     expect(host.typed.join(' '), contains(kub.split('\n').first));
     expect(host.typed.join(' ').toLowerCase(), isNot(contains('macro')));
   });
+
+  testWidgets('a macro can be picked from the report screen and goes into the chosen section', (tester) async {
+    await start(tester);
+    services.macros.add('normal liver', 'Liver is normal in size and echotexture.');
+    services.store.create('r-20261230-090000');
+    await tester.pumpWidget(app(ReportPage(services: services, reportId: 'r-20261230-090000')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('target-impression')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('macro-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('normal liver'));
+    await tester.pumpAndSettle();
+    expect(services.store.load('r-20261230-090000').report.text(Section.impression), contains('Liver is normal in size and echotexture.'));
+    expect(find.text('Draft'), findsOneWidget);
+  });
 }

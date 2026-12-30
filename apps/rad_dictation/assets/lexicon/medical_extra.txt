@@ -34,3 +34,7 @@ nondisplaced
 isoechoic
 anechoic
 isointense
+equina
+pre
+paravertebral
+prevertebral
