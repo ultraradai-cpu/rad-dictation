@@ -353,11 +353,28 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('target-impression')));
     await tester.pump();
+    // The macro is also offered for one click in the side panel; this uses the menu.
     await tester.tap(find.byKey(const Key('macro-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('normal liver'));
+    await tester.tap(find.text('normal liver').last);
     await tester.pumpAndSettle();
     expect(services.store.load('r-20261230-090000').report.text(Section.impression), contains('Liver is normal in size and echotexture.'));
     expect(find.text('Draft'), findsOneWidget);
+  });
+
+  testWidgets('a report can be started from a template on the home screen, and macros insert in one click', (tester) async {
+    await start(tester);
+    services.macros.add('no free fluid', 'No free fluid is seen.');
+    await tester.pumpWidget(app(HomePage(services: services)));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('start-usg-abdomen-pelvis')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Liver is normal in size'), findsWidgets);
+    await tester.tap(find.byKey(const Key('target-impression')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('quick-macro-no free fluid')));
+    await tester.pump();
+    final id = services.store.list().single;
+    expect(services.store.load(id).report.text(Section.impression), contains('No free fluid is seen.'));
   });
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -717,7 +718,13 @@ class ReportPageState extends State<ReportPage> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          appBar: AppBar(
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(kToolbarHeight),
+            child: Theme(
+              data: headerTheme(),
+              child: Builder(builder: (context) {
+                final hrad = context.rad;
+                return AppBar(
             title: Row(
               children: [
                 const VaaniIcon(size: 26),
@@ -737,15 +744,15 @@ class ReportPageState extends State<ReportPage> {
                 _StatusTag(
                   key: const Key('status-tag'),
                   text: signed ? (narrow ? 'Signed' : 'Signed · ${report.signedBy}') : 'Draft',
-                  colour: signed ? rad.ok : rad.muted,
+                  colour: signed ? hrad.ok : hrad.muted,
                 ),
                 if (!narrow) ...[
                   const SizedBox(width: 14),
-                  Icon(Icons.lock_outline, size: 13, color: rad.muted),
+                  Icon(Icons.lock_outline, size: 13, color: hrad.muted),
                   const SizedBox(width: 4),
                   Text(
                     'Saved, encrypted, on this PC',
-                    style: TextStyle(fontSize: 12, color: rad.muted),
+                    style: TextStyle(fontSize: 12, color: hrad.muted),
                   ),
                 ],
               ],
@@ -818,7 +825,7 @@ class ReportPageState extends State<ReportPage> {
                       enabled: !busy,
                       child: Text(
                         'Delete draft',
-                        style: TextStyle(color: rad.critical),
+                        style: TextStyle(color: hrad.critical),
                       ),
                     ),
                   ],
@@ -826,9 +833,8 @@ class ReportPageState extends State<ReportPage> {
               ),
               const SizedBox(width: 12),
             ],
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(1),
-              child: Divider(color: rad.line),
+          );
+              }),
             ),
           ),
           body: Column(
@@ -886,20 +892,20 @@ class ReportPageState extends State<ReportPage> {
       ],
     );
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 22),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 820),
+          constraints: const BoxConstraints(maxWidth: 900),
           child: onPage
               ? Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 52,
-                    vertical: 40,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(44, 34, 52, 30),
                   decoration: BoxDecoration(
                     color: rad.page,
                     border: Border.all(color: rad.line),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(6),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.35 : 0.07), blurRadius: 18, offset: const Offset(0, 4)),
+                    ],
                   ),
                   child: sections,
                 )
@@ -956,6 +962,8 @@ class ReportPageState extends State<ReportPage> {
                     onPressed: () => _target(section),
                     child: const Text('Dictate here'),
                   ),
+                const SizedBox(width: 10),
+                Expanded(child: Divider(color: rad.line.withValues(alpha: 0.7), height: 1)),
               ],
             ),
           ),
@@ -964,7 +972,7 @@ class ReportPageState extends State<ReportPage> {
             controller: _text[section],
             focusNode: _focus[section],
             readOnly: signed,
-            minLines: section == Section.findings ? 5 : 1,
+            minLines: section == Section.findings ? 3 : 1,
             maxLines: null,
             style: body,
             onChanged: (v) => _typed(section, v),
@@ -979,6 +987,52 @@ class ReportPageState extends State<ReportPage> {
           ),
         ],
       ),
+    );
+  }
+
+  /// One-click macros and templates, in the side panel's free space.
+  Widget _quickInsert() {
+    final rad = context.rad;
+    final busy = _recording || _finishing || _loadingModels;
+    final macros = s.macros.all;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          Expanded(
+            child: Text('Insert into ${_sectionNames[session.target]}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => WordsPage(services: s, startOnMacros: true)))
+                .then((_) => mounted ? setState(() {}) : null),
+            child: Text(macros.isEmpty ? 'Add macros' : 'Edit'),
+          ),
+        ]),
+        if (macros.isEmpty)
+          Text('Macros you save appear here for one click, and can be said as "macro" and the name.', style: TextStyle(fontSize: 12.5, color: rad.muted))
+        else
+          for (final m in macros.take(6))
+            InkWell(
+              key: Key('quick-macro-${m.name}'),
+              borderRadius: BorderRadius.circular(6),
+              onTap: busy ? null : () => _guard(() => report.append(session.target, m.text, source: Source.macro)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Row(children: [
+                  Icon(Icons.add_circle_outline, size: 16, color: Theme.of(context).colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(m.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                      Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: rad.muted)),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+        if (macros.length > 6) Text('${macros.length - 6} more in the Macro menu below.', style: TextStyle(fontSize: 12, color: rad.muted)),
+      ],
     );
   }
 
@@ -1031,7 +1085,10 @@ class ReportPageState extends State<ReportPage> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
         children: [
-          SizedBox(
+          _LevelRing(
+            level: _recording ? _mic?.level : null,
+            colour: rad.stop,
+            child: SizedBox(
             width: 56,
             height: 56,
             child: _recording
@@ -1058,19 +1115,13 @@ class ReportPageState extends State<ReportPage> {
                     onPressed: signed || _finishing || _loadingModels
                         ? null
                         : _startRecording,
-                    child: const Icon(Icons.mic, semanticLabel: 'Dictate'),
+                    child: const Icon(Icons.mic, size: 26, semanticLabel: 'Dictate'),
                   ),
+          ),
           ),
           const SizedBox(width: 14),
           if (_recording && _mic != null) ...[
-            SizedBox(
-              width: 48,
-              child: ValueListenableBuilder<double>(
-                valueListenable: _mic!.level,
-                builder: (_, v, _) =>
-                    LinearProgressIndicator(value: v, minHeight: 6),
-              ),
-            ),
+            _LevelBars(level: _mic!.level, colour: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 14),
           ],
           Expanded(
@@ -1078,24 +1129,37 @@ class ReportPageState extends State<ReportPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  status,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                Row(children: [
+                  if (_recording) ...[
+                    Container(width: 8, height: 8, decoration: BoxDecoration(color: rad.stop, shape: BoxShape.circle)),
+                    const SizedBox(width: 7),
+                  ],
+                  Flexible(
+                    child: Text(
+                      status,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
                   ),
-                ),
+                  if (session.sentences.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      '${session.sentences.length} sentence${session.sentences.length == 1 ? '' : 's'} this session',
+                      style: TextStyle(fontSize: 12, color: rad.muted),
+                    ),
+                  ],
+                ]),
+                const SizedBox(height: 2),
                 Text(
                   detail,
                   key: const Key('live-text'),
-                  maxLines: 1,
+                  maxLines: _recording && session.liveText.isNotEmpty ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
-                    color: rad.muted,
-                    fontStyle: _recording && session.liveText.isNotEmpty
-                        ? FontStyle.italic
-                        : null,
+                    fontSize: _recording && session.liveText.isNotEmpty ? 15 : 13,
+                    height: 1.35,
+                    color: _recording && session.liveText.isNotEmpty ? null : rad.muted,
                   ),
                 ),
               ],
@@ -1305,6 +1369,12 @@ class ReportPageState extends State<ReportPage> {
             _checkCard(c),
             const SizedBox(height: 8),
           ],
+        ],
+        if (!report.isSigned) ...[
+          const SizedBox(height: 14),
+          Divider(color: rad.line, height: 1),
+          const SizedBox(height: 14),
+          _quickInsert(),
         ],
         const SizedBox(height: 14),
         Divider(color: rad.line, height: 1),
@@ -1543,6 +1613,60 @@ class ReportPageState extends State<ReportPage> {
       ),
     );
   }
+}
+
+/// A ring round the microphone button that grows with the sound level while recording.
+class _LevelRing extends StatelessWidget {
+  const _LevelRing({required this.level, required this.colour, required this.child});
+  final ValueListenable<double>? level;
+  final Color colour;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final l = level;
+    if (l == null) return Padding(padding: const EdgeInsets.all(5), child: child);
+    return ValueListenableBuilder<double>(
+      valueListenable: l,
+      builder: (_, v, c) => Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: colour.withValues(alpha: 0.25 + 0.6 * v.clamp(0, 1)), width: 2 + 3 * v.clamp(0, 1)),
+        ),
+        child: c,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Five bars showing the microphone level.
+class _LevelBars extends StatelessWidget {
+  const _LevelBars({required this.level, required this.colour});
+  final ValueListenable<double> level;
+  final Color colour;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+        valueListenable: level,
+        builder: (_, v, _) => SizedBox(
+          height: 28,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < 5; i++)
+                Container(
+                  width: 4,
+                  margin: const EdgeInsets.only(right: 3),
+                  height: 6 + 22 * ((v * 5 - i).clamp(0, 1)),
+                  decoration: BoxDecoration(
+                    color: v * 5 > i ? colour : context.rad.line,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 }
 
 /// A small tag in the header: Draft or Signed.

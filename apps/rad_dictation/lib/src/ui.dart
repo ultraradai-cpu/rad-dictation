@@ -1,9 +1,9 @@
 /// The parts every screen is built from, so the screens look like one
 /// program: the same frame, headings, table rows and notices.
 ///
-/// Rules: no floating cards, shadows or decorative icons; Contrast blue only
-/// for the main action and the current selection; colour only for real state
-/// (signed, to check, error); hairline dividers between rows.
+/// Rules: every screen has the Contrast navy top bar; no decorative icons;
+/// Contrast blue for the main action and the current selection; colour only
+/// for real state (signed, to check, error); hairline dividers between rows.
 library;
 
 import 'dart:async';
@@ -33,13 +33,17 @@ class RadPage extends StatelessWidget {
     final body = Padding(padding: const EdgeInsets.fromLTRB(28, 20, 28, 28), child: child);
     return Scaffold(
       backgroundColor: rad.bar,
-      appBar: AppBar(
-        backgroundColor: rad.bar,
-        titleSpacing: 20,
-        toolbarHeight: toolbarHeight,
-        title: DefaultTextStyle.merge(style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700), child: title),
-        actions: [...actions, const SizedBox(width: 16)],
-        bottom: PreferredSize(preferredSize: const Size.fromHeight(1), child: Divider(color: rad.line)),
+      appBar: PreferredSize(
+        preferredSize: Size.fromHeight(toolbarHeight),
+        child: Theme(
+          data: headerTheme(),
+          child: AppBar(
+            titleSpacing: 20,
+            toolbarHeight: toolbarHeight,
+            title: DefaultTextStyle.merge(style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white), child: title),
+            actions: [...actions, const SizedBox(width: 16)],
+          ),
+        ),
       ),
       body: Align(
         alignment: Alignment.topLeft,

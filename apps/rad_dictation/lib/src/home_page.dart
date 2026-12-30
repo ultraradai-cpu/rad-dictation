@@ -174,6 +174,75 @@ class _HomePageState extends State<HomePage> {
     if (mounted) _reload();
   }
 
+  /// Starts a new report already filled with a normal template.
+  void _startFrom(ReportTemplate t) {
+    final id = s.newReportId();
+    applyTemplate(s.store.create(id), t);
+    _open(id);
+  }
+
+  /// The top of the home screen: counts that matter, and one-click starts.
+  Widget _overview(List<ReportSummary> all, DateTime now) {
+    final rad = context.rad;
+    final drafts = all.where((r) => !r.signed && !r.typedElsewhere).length;
+    final signedToday = all.where((r) => r.signed && _group(r.changed, now) == 'Today').length;
+    final typed = all.where((r) => r.typedElsewhere).length;
+    Widget tile(String label, int n, Color colour, {VoidCallback? onTap, Key? key}) => Expanded(
+          child: InkWell(
+            key: key,
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              decoration: BoxDecoration(
+                color: rad.card,
+                border: Border.all(color: rad.line),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(children: [
+                Text('$n', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: n == 0 ? rad.muted : colour, fontFeatures: const [FontFeature.tabularFigures()])),
+                const SizedBox(width: 12),
+                Expanded(child: Text(label, style: TextStyle(fontSize: 13.5, color: rad.muted, height: 1.3))),
+              ]),
+            ),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(children: [
+          tile('Drafts not signed', drafts, Theme.of(context).colorScheme.primary,
+              key: const Key('tile-drafts'), onTap: () => setState(() => _filter = _Filter.drafts)),
+          const SizedBox(width: 12),
+          tile('Signed today', signedToday, rad.ok, key: const Key('tile-signed'), onTap: () => setState(() => _filter = _Filter.signed)),
+          const SizedBox(width: 12),
+          tile('Typed into another program', typed, rad.muted),
+        ]),
+        const SizedBox(height: 14),
+        Row(children: [
+          Muted('Start from a normal template', size: 13),
+          const SizedBox(width: 12),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final t in s.templates) ...[
+                  ActionChip(
+                    key: Key('start-${t.id}'),
+                    label: Text(t.name.replaceFirst(RegExp(r',\s*normal$'), ''), style: const TextStyle(fontSize: 12.5)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _startFrom(t),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ]),
+            ),
+          ),
+        ]),
+      ],
+    );
+  }
+
   void _open(String id, {bool create = false}) =>
       _go(ReportPage(services: s, reportId: id, create: create));
 
@@ -376,8 +445,8 @@ class _HomePageState extends State<HomePage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('Settings', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w500)),
-                Icon(Icons.arrow_drop_down, size: 20, color: Theme.of(context).colorScheme.primary),
+                Text('Settings', style: TextStyle(color: headerTheme().colorScheme.primary, fontWeight: FontWeight.w500)),
+                Icon(Icons.arrow_drop_down, size: 20, color: headerTheme().colorScheme.primary),
               ]),
             ),
           ),
@@ -414,6 +483,8 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 16),
           ],
+          _overview(all, now),
+          const SizedBox(height: 22),
           Row(
             children: [
               const Text(

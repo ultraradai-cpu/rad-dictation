@@ -131,3 +131,21 @@ ThemeData radTheme({required bool dark}) {
     ),
   );
 }
+
+/// The Contrast navy of every screen's top bar, in both colour schemes.
+const headerNavy = Color(0xFF0F2A55);
+
+/// The theme used inside the top bar: light text and controls on navy.
+ThemeData headerTheme() {
+  final t = radTheme(dark: true);
+  return t.copyWith(
+    appBarTheme: t.appBarTheme.copyWith(backgroundColor: headerNavy, foregroundColor: Colors.white),
+    colorScheme: t.colorScheme.copyWith(primary: const Color(0xFFA9CBFF), surface: headerNavy),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Color(0x66FFFFFF))),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: headerNavy, disabledBackgroundColor: const Color(0x33FFFFFF)),
+    ),
+  );
+}
