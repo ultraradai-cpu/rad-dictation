@@ -81,4 +81,26 @@ void main() {
       test('"$other" against "$kept"', () => expect(mergeTranscripts(other, kept, full).hasCritical, isTrue));
     }
   });
+
+  group('found by the 1,200-sentence test', () {
+    final l = SetLexicon(
+      medical: ['rib', 'fracture', 'isoechoic', 'hypoechoic', 'hyperechoic', 'anechoic', 'nodule', 'inguinal', 'hernia', 'artery', 'ureter', 'calculus'],
+      ordinary: ['the', 'left', 'of', 'a', 'is', 'there', 'velocity', 'per', 'second', 'measuring', 'in', 'mid', 'direct', 'indirect', 'eighth', 'ninth'],
+    );
+    test('rib numbers said as ordinals are numbers', () => expect(mergeTranscripts('the left eighth rib', 'the left ninth rib', l).hasCritical, isTrue));
+    test('"eighth" and "8th" are the same', () => expect(mergeTranscripts('the left eighth rib', 'the left 8th rib', l).decisions, isEmpty));
+    test('isoechoic against hypoechoic is critical', () => expect(mergeTranscripts('an isoechoic nodule', 'a hypoechoic nodule', l).hasCritical, isTrue));
+    test('anechoic against hyperechoic is critical', () => expect(mergeTranscripts('an anechoic nodule', 'a hyperechoic nodule', l).hasCritical, isTrue));
+    test('direct against indirect hernia is critical', () => expect(mergeTranscripts('a direct inguinal hernia', 'an indirect inguinal hernia', l).hasCritical, isTrue));
+    test('"cm/sec" and "centimeters per second" are the same', () {
+      expect(mergeTranscripts('velocity is 120 centimeters per second', 'velocity is 120 cm/sec', l).needsReview, isFalse);
+    });
+    test('"3-millimeter" and "3 mm" are the same', () => expect(mergeTranscripts('a 3-millimeter calculus', 'a 3 mm calculus', l).needsReview, isFalse));
+    test('a number still differs through the hyphen rule', () => expect(mergeTranscripts('a 3-millimeter calculus', 'a 8 mm calculus', l).hasCritical, isTrue));
+    test('where the re-check wrote a non-word at a flagged spot, the real word is shown', () {
+      final r = mergeTranscripts('an anechoic nodule', 'an anatchoic nodule', l);
+      expect(r.hasCritical, isTrue);
+      expect(r.text, contains('anechoic'));
+    });
+  });
 }

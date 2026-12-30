@@ -83,6 +83,12 @@ const _spellings = {
   'visualised': 'visualized', 'visualise': 'visualize', 'localised': 'localized', 'generalised': 'generalized',
   'characterised': 'characterized', 'organised': 'organized', 'grey': 'gray', 'ischaemia': 'ischemia', 'ischaemic': 'ischemic',
 };
+/// Ordinal numbers ("eighth rib") compare as numbers, so "eighth" and "8th" are
+/// the same and "eighth" and "ninth" differ on a number.
+const _ordinals = {
+  'first': '1st', 'second': '2nd', 'third': '3rd', 'fourth': '4th', 'fifth': '5th', 'sixth': '6th', 'seventh': '7th',
+  'eighth': '8th', 'ninth': '9th', 'tenth': '10th', 'eleventh': '11th', 'twelfth': '12th',
+};
 const _unitForms = {
   'centimeter': 'cm', 'centimeters': 'cm', 'centimetre': 'cm', 'centimetres': 'cm',
   'millimeter': 'mm', 'millimeters': 'mm', 'millimetre': 'mm', 'millimetres': 'mm',
@@ -93,7 +99,7 @@ const _unitForms = {
 /// so they are not reported as a difference.
 String _key(String token) {
   final k = token.toLowerCase().replaceAll(RegExp(r"^[^a-z0-9]+|[^a-z0-9]+$"), '');
-  return _numberWords[k] ?? _unitForms[k] ?? _spellings[k] ?? k;
+  return _numberWords[k] ?? _ordinals[k] ?? _unitForms[k] ?? _spellings[k] ?? k;
 }
 
 /// True if [word] is one where a mistake changes the meaning of a report: a
@@ -182,7 +188,15 @@ bool _sameMeaningWords(List<String> wa, List<String> wb) {
   return true;
 }
 
-final _partner = {for (final (a, b) in criticalPairs) ...{a: b, b: a}};
+/// For each look-alike word, every word it can be mistaken for.
+final Map<String, List<String>> _partner = () {
+  final m = <String, List<String>>{};
+  for (final (a, b) in criticalPairs) {
+    m.putIfAbsent(a, () => []).add(b);
+    m.putIfAbsent(b, () => []).add(a);
+  }
+  return m;
+}();
 
 /// True when [wa] is a garbled spelling of [wb] rather than a different
 /// critical word: the re-check wrote real words, the other engine wrote at
@@ -194,40 +208,45 @@ final _partner = {for (final (a, b) in criticalPairs) ...{a: b, b: a}};
 /// difference stays critical.
 bool _garbledSame(List<String> wa, List<String> wb, Lexicon lexicon) {
   if (wa.isEmpty || wb.isEmpty) return false;
-  if (!wb.every(lexicon.knows) || wa.every(lexicon.knows)) return false;
+  if (!wb.every(lexicon.knows) || wa.expand((t) => t.split('-')).every(lexicon.knows)) return false;
   for (final w in [...wa, ...wb]) {
     if (RegExp(r'\d').hasMatch(w) || _negations.contains(w) || _units.contains(w)) return false;
   }
   if (wa.any(_criticalWords.contains)) return false; // the other engine wrote a real look-alike word itself
-  final swapped = [for (final w in wb) _partner[w] ?? w];
-  if (swapped.join() == wb.join()) return false;
+  if (!wb.any(_partner.containsKey)) return false;
   // Look-alike pairs often share an ending ("hyper|echoic", "hypo|echoic"): what
   // tells them apart is the start. If the garbled word starts like the kept
   // word and not like its pair, it is the same word.
   for (final w in wb) {
-    final q = _partner[w];
-    if (q == null) continue;
-    var shared = 0;
-    while (shared < w.length && shared < q.length && w[w.length - 1 - shared] == q[q.length - 1 - shared]) {
-      shared++;
-    }
-    final mine = w.substring(0, w.length - shared), theirs = q.substring(0, q.length - shared);
+    final partners = _partner[w];
+    if (partners == null) continue;
     // The other engine must have written something that resembles this very
     // word. If it left the word out ("the renalpelvis" for "the right renal
-    // pelvis"), only one engine heard the side, and that stays critical.
-    String best = '';
+    // pelvis"), only one engine heard it, and that stays critical.
+    var best = '';
     var bestScore = 0.0;
-    for (final t in wa) {
+    for (final t in [...wa, for (final x in wa) ...x.split('-')]) {
       final sc = _alike([t], [w]);
       if (sc > bestScore) {
         bestScore = sc;
         best = t;
       }
     }
-    final contradicts = wa.any((t) => theirs.length >= 3 && t.startsWith(theirs));
-    if (contradicts || bestScore < 0.5) return false;
-    final supports = mine.length >= 3 && best.startsWith(mine);
-    if (!supports && _alike([best], [w]) < _alike([best], [q]) + 0.1) return false;
+    if (bestScore < 0.5) return false;
+    // Look-alike words often share an ending ("hyper|echoic", "hypo|echoic"):
+    // what tells them apart is the start. The garbled word must start like the
+    // kept word and not like any word it can be mistaken for, or, failing that,
+    // be clearly closer to it than to each of them.
+    for (final q in partners) {
+      var shared = 0;
+      while (shared < w.length && shared < q.length && w[w.length - 1 - shared] == q[q.length - 1 - shared]) {
+        shared++;
+      }
+      final mine = w.substring(0, w.length - shared), theirs = q.substring(0, q.length - shared);
+      if (theirs.length >= 3 && wa.any((t) => t.startsWith(theirs))) return false;
+      final supports = mine.length >= 3 && best.startsWith(mine);
+      if (!supports && _alike([best], [w]) < _alike([best], [q]) + 0.1) return false;
+    }
   }
   return true;
 }
@@ -247,7 +266,12 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
         // "9mm" and "9 mm", "18 by 14" and "18 x 14", "centre meters" and "centimeters".
         .replaceAllMapped(RegExp(r'(\d)(mm|cm|ml|cc)\b', caseSensitive: false), (m) => '${m[1]} ${m[2]}')
         .replaceAllMapped(RegExp(r'(\d)\s+by\s+(?=\d)', caseSensitive: false), (m) => '${m[1]} x ')
-        .replaceAll(RegExp(r'\b(centre|centi|center)\s+met(er|re)s\b', caseSensitive: false), 'centimeters');
+        .replaceAll(RegExp(r'\b(centre|centi|center)\s+met(er|re)s\b', caseSensitive: false), 'centimeters')
+        // "cm/sec", "cm/s" and "centimeters per second" are the same.
+        .replaceAllMapped(RegExp(r'\b(cm|mm|m)\s*/\s*\.?\s*(sec|second|s)\b', caseSensitive: false), (m) => '${m[1]} per second')
+        .replaceAll(RegExp(r'\bper\s+sec\b', caseSensitive: false), 'per second')
+        // "3-millimeter" and "3 mm", "four-millimeter" and "4 mm".
+        .replaceAllMapped(RegExp(r'\b(\w+)-(mm|cm|millimet\w*|centimet\w*)\b', caseSensitive: false), (m) => '${m[1]} ${m[2]}');
     for (final t in joinSplitWords(spaced.split(RegExp(r'\s+')), lexicon)) {
       final k = _key(t);
       if (k.isEmpty) continue;
@@ -300,7 +324,9 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
       importance = Importance.none;
       reason = 'the other engine wrote a garbled form of the same word';
     } else if ([...wa, ...wb].any(_isCritical)) {
-      chosen = Chosen.rechecked;
+      // Flagged either way; where the re-check wrote a non-word and the other
+      // engine real words, the real words are shown.
+      chosen = allKnown(wa) && !allKnown(wb) ? Chosen.heard : Chosen.rechecked;
       importance = Importance.critical;
       reason = 'the engines differ on a side, number, unit, negation or look-alike word';
     } else if (allKnown(wb) && !allKnown(wa)) {

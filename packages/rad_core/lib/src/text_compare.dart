@@ -34,6 +34,14 @@ const criticalPairs = <(String, String)>[
   ('ureter', 'urethra'),
   ('effusion', 'perfusion'),
   ('bilateral', 'unilateral'),
+  // Echo and signal types: any one for another changes the finding.
+  ('isoechoic', 'hypoechoic'),
+  ('isoechoic', 'hyperechoic'),
+  ('anechoic', 'hypoechoic'),
+  ('anechoic', 'hyperechoic'),
+  ('isointense', 'hypointense'),
+  ('isointense', 'hyperintense'),
+  ('direct', 'indirect'),
 ];
 
 final _critical = {for (final (a, b) in criticalPairs) ...[a, b]};

@@ -94,3 +94,36 @@ With the fixes, Parakeet is a better second opinion than TinyASR. TinyASR was no
 4. Parakeet adds little once MedASR is live and TinyASR checks: same final text, 631 MB.
 5. Cheap merge fix: join neighbouring words when together they form a known medical word
    ("the cal" -> "thecal").
+
+## 1,200-sentence test (30 Dec 2026)
+
+Fresh sentences, none of them used to write the rules: 26 report patterns (USG, CT, MRI,
+X-ray, Doppler), 5,906 key terms (778 sides, 1,648 numbers, 938 units, 134 negations, 455
+look-alike words). Synthetic voices in four accents (Indian 40%, US, UK, Australian), a third
+with room noise and a third 20% faster. 7,338 s of audio. Tools in `tools/test_corpus`.
+
+| | Errors per 100 words | Sentences with a meaning error | Flagged | Flagged with nothing wrong | Meaning error with no flag |
+|---|---|---|---|---|---|
+| Parakeet alone | 3.9 | 164 (13.7%) | - | - | - |
+| MedASR alone | 2.9 | 54 (4.5%) | - | - | - |
+| Final text, before this test's fixes | 2.4 | 42 (3.5%) | 256 (21.3%) | 188 | 2 |
+| **Final text, after** | **1.3** | **28 (2.3%)** | **139 (11.6%)** | **86** | **2** |
+
+A meaning error is a side, number, unit, negation or look-alike word missing or added. The 2
+unflagged ones are both "TIRADS 4" read out letter by letter by the synthetic voice and
+written "TIR a d S4"; the number is there, glued to the letters.
+
+Meaning-change sweep: each key term of each sentence changed (side swapped, number changed,
+decimal point added or removed, number split, negation removed, look-alike swapped, unit
+swapped, rib number changed), 5,521 changes, merged in both directions with the engines'
+real output. Before the fixes, 64 were not flagged critical (rib numbers said as ordinals,
+isoechoic/anechoic against hypo/hyperechoic, direct/indirect hernia). After: 0 of 11,042.
+
+Fixes from this test: ordinal numbers compare as numbers; echo and signal types
+(iso/an/hypo/hyper-echoic, iso/hypo/hyper-intense) and direct/indirect are look-alike sets;
+"cm/sec" and "centimeters per second", "3-millimeter" and "3 mm" are the same; at a flagged
+spot the real word is shown when the re-check wrote a non-word; hepatopetal, hepatofugal,
+undisplaced and others added to the word list.
+
+Remaining false alarms are mostly true ambiguity ("hepatoportal" for hepatopetal, "ripe" for
+right, "vane" for vein): flagging them is the safe choice.

@@ -27,3 +27,10 @@ osteophytic
 spondylotic
 retrolisthesis
 anterolisthesis
+hepatopetal
+hepatofugal
+undisplaced
+nondisplaced
+isoechoic
+anechoic
+isointense
