@@ -203,3 +203,9 @@ Future<void> copyForAWhile(String text, {Duration keepFor = const Duration(minut
     if (now?.text == text) await Clipboard.setData(const ClipboardData(text: ''));
   });
 }
+
+/// Shown when the second-opinion engine failed: the sentences were still
+/// finished, but nothing compared them, so a doubtful word may not be marked.
+String failedCheckNotice(int sentences) =>
+    'The second check failed for $sentences sentence${sentences == 1 ? '' : 's'}. '
+    'Doubtful words in ${sentences == 1 ? 'it' : 'them'} may not be marked, so read ${sentences == 1 ? 'it' : 'them'} carefully.';

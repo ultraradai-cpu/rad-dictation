@@ -1156,9 +1156,16 @@ class ReportPageState extends State<ReportPage> {
           const SizedBox(height: 10),
         ],
         if (offer != null) ...[_offerCard(offer), const SizedBox(height: 10)],
-        if (session.failures.isNotEmpty) ...[
+        if (session.failures.any((f) => f.stage != 'check')) ...[
           Text(
-            'A speech engine failed ${session.failures.length} time(s). The text already shown was kept, but those sentences were not re-checked.',
+            'A speech engine failed ${session.failures.where((f) => f.stage != 'check').length} time(s). The text already shown was kept, but those sentences were not re-checked.',
+            style: TextStyle(fontSize: 13, color: rad.critical),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (session.failures.any((f) => f.stage == 'check')) ...[
+          Text(
+            failedCheckNotice(session.failures.where((f) => f.stage == 'check').length),
             style: TextStyle(fontSize: 13, color: rad.critical),
           ),
           const SizedBox(height: 10),

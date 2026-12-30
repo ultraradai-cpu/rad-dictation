@@ -234,13 +234,13 @@ void main() {
           .single;
       expect(r.heard, 'part 1 part 2');
     });
-    test('if the second opinion fails, the live text stands in and the sentence still finishes', () async {
+    test('if the second opinion fails, the live text stands in, the sentence still finishes, and the failure is reported', () async {
       final live = FakeEngine('live', (call, a) async => 'live text');
       final recheck = FakeEngine('strong', (call, a) async => 'final text');
       final check = FakeEngine('check', (call, a) async => throw StateError('broken'));
       final updates = await TwoPassController(live: live, recheck: recheck, check: check).run(MemoryAudioSource(oneSentence)).toList();
       expect(updates.whereType<SentenceRechecked>().single.heard, 'live text');
-      expect(updates.whereType<EngineFailed>(), isEmpty);
+      expect(updates.whereType<EngineFailed>().single.stage, 'check');
     });
     test('one engine can do both the live text and the re-check', () async {
       final medasr = FakeEngine('medasr', (call, a) async => 'final text');

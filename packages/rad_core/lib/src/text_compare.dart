@@ -33,6 +33,7 @@ const criticalPairs = <(String, String)>[
   ('increased', 'decreased'),
   ('ureter', 'urethra'),
   ('effusion', 'perfusion'),
+  ('bilateral', 'unilateral'),
 ];
 
 final _critical = {for (final (a, b) in criticalPairs) ...[a, b]};

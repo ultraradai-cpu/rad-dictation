@@ -14,7 +14,7 @@ voices is not yet measured. Not for use on patients.
 | `apps/rad_dictation` | The Flutter app (Windows; also builds on Linux for testing). Report list, dictation with live draft text and a background re-check, review list, report checks, templates, sign-off, export, personal word list, model download. |
 | `packages/rad_core` | Pure Dart core shared by every platform: formatter, report model with edit history, encrypted report store with autosave and crash recovery, speech engine interface, pause detector, two-pass controller, merge of the two engines' text, personal word list, dictation session, templates, export. No AI model and no UI inside. |
 | `packages/rad_checks` | Pure Dart, rules only: compares the impression with the findings (side, present or absent, normal against abnormal, measurements, sex, ileum/ilium). |
-| `packages/rad_engine_sherpa` | On-device speech engines built on sherpa-onnx: Parakeet for the draft text, MedASR for the re-check. Needs Flutter. |
+| `packages/rad_engine_sherpa` | On-device speech engines built on sherpa-onnx: MedASR for the live and final text, Parakeet as the second opinion that flags doubtful words (see `docs/engine-layers.md`). Needs Flutter. |
 | `tools/dev_engine` | Development only. Drives the core with real models through Python on recorded audio, and scores the merge. |
 | `docs/` | Design decisions and test notes. Start with `docs/app.md`. |
 

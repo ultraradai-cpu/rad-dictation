@@ -87,3 +87,46 @@ cd apps/rad_dictation
 flutter test                                   # includes audit_test.dart and the layout check
 cd ../../packages/rad_core && dart test
 ```
+
+---
+
+# Audit of the engine-layer rebuild (30 Dec 2026)
+
+Scope: MedASR live and final text, Parakeet second opinion read part by part
+(`two_pass.dart`), the merge fixes (`merge.dart`), `medical_extra.txt`, and the app wiring
+(`report_page.dart`, `float_page.dart`, `models.dart`, `services.dart`). Build 52697802167
+(commit d663239) contained the faults below; they are fixed after it.
+
+## Method and denominator
+- 14 hand-made probes of meaning changes that must be flagged.
+- A mutation sweep: 200 meaning changes (side swap, number changed, decimal point added,
+  number split, negation removed or added, look-alike swap) made to 20 true sentences, each
+  merged against Parakeet's real output for synthetic speech of the same sentence in four
+  conditions. Now a permanent test (`packages/rad_core/test/merge_sweep_test.dart`). The new
+  tests were run against the shipped code and fail there (11 failures), so they can fail.
+- 80-sentence re-score of every engine combination; 10-sentence real-time dictation.
+
+## Findings
+| # | Severity | Finding | Fixed |
+|---|---|---|---|
+| 1 | Critical | The "same letters" rule hid meaning changes: "1.5 cm" / "15 cm", "2 3 cm" / "23 cm", "C5 6" / "C56", "no dular" / "nodular" were accepted with no flag. | Numbers, negations, units and look-alike words must match exactly before the rule applies. |
+| 2 | Critical | Joining split words could swallow a negation ("no des" -> "nodes"). | A negation is never joined. |
+| 3 | High | The garbled-word rule could pass a side that only one engine heard ("the renalpelvis" / "the right renal pelvis" passed by letter similarity alone). | The other engine must have written something resembling the side word itself. |
+| 4 | High | "bilateral" / "unilateral" was not a look-alike pair, so the change was only a review flag (4 of 200 sweep misses). Older than this rebuild. | Added to the critical pairs. |
+| 5 | Medium | If the second-opinion engine failed, sentences showed no flags, as if checked. | Reported in both windows: "The second check failed for N sentences ... read them carefully." |
+| 6 | Low | README, app description and controller comments still called Parakeet the draft engine. | Updated. |
+
+## What held up
+- Sweep after fixes: 0 of 200 meaning changes unflagged, in all four conditions.
+- 80-sentence scores unchanged by the safety fixes: 0.7 errors per 100 words, 1.5 key terms
+  missed, 10 sentences flagged, 2 wrong and unflagged.
+- Real-time 10-sentence dictation: 10 of 10 sentences with every key term right, no flags,
+  0.8 s mean wait after a pause (worst 1.0 s).
+- Report window and floating window use the same controller wiring.
+- The engine queue: live drafts never queue more than one, so the re-check waits behind at
+  most one draft.
+
+## Not verified
+- Any real voice; all audio is synthetic.
+- Speed on PCs with 2 cores or no AVX2: each engine gets half the cores; untested there.
+- The rules were tuned on the same 20 sentences the sweep uses; a fresh set must confirm them.

@@ -60,4 +60,25 @@ void main() {
   test('no phrase-continuation flag after a number', () {
     expect(m('grade 2 hepatics deotosis', 'grade 2 hepatic steatosis').needsReview, isFalse);
   });
+
+  group('meaning changes that look alike when spaces are removed stay critical', () {
+    final full = SetLexicon(
+      medical: ['nodular', 'lesion', 'nodes', 'renal', 'pelvis', 'kidney', 'disc'],
+      ordinary: ['measuring', 'a', 'focus', 'there', 'is', 'seen', 'the', 'no', 'normal'],
+    );
+    for (final (other, kept) in [
+      ('measuring 1.5 cm', 'measuring 15 cm'),
+      ('measuring 15 cm', 'measuring 1.5 cm'),
+      ('measuring 2 3 cm', 'measuring 23 cm'),
+      ('C5 6 disc', 'C56 disc'),
+      ('no dular lesion', 'nodular lesion'),
+      ('there is no des seen', 'there is nodes seen'),
+      ('the renalpelvis', 'the right renal pelvis'),
+      ('the kidnee is normal', 'the left kidney is normal'),
+      ('a lefft lesion', 'a right lesion'),
+      ('bilateral lesion', 'unilateral lesion'),
+    ]) {
+      test('"$other" against "$kept"', () => expect(mergeTranscripts(other, kept, full).hasCritical, isTrue));
+    }
+  });
 }

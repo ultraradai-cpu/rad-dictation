@@ -30,6 +30,14 @@ class _Engine implements SpeechEngine {
       text;
 }
 
+class _Broken implements SpeechEngine {
+  @override
+  String get name => 'broken';
+  @override
+  Future<String> transcribe(Float32List samples, {String? prompt}) async =>
+      throw StateError('engine crashed');
+}
+
 class _Host implements FloatHost {
   final typed = <String>[];
   @override
@@ -81,6 +89,7 @@ void main() {
     WidgetTester tester, {
     String fast = '',
     String recheck = '',
+    bool brokenCheck = false,
   }) async {
     final dir = Directory.systemTemp.createTempSync('rad_fixes');
     services = (await tester.runAsync(
@@ -90,7 +99,7 @@ void main() {
         ),
         dataDirectory: dir,
         engineLoader: () async =>
-            Engines(_Engine('fast', fast), _Engine('re-check', recheck)),
+            Engines(brokenCheck ? _Broken() : _Engine('fast', fast), _Engine('re-check', recheck)),
       ),
     ))!;
     addTearDown(() {
@@ -294,5 +303,23 @@ void main() {
     await tester.enterText(find.byKey(const Key('search')), '01-01-1999');
     await tester.pump();
     expect(find.text('No report matches.'), findsOneWidget);
+  });
+
+  testWidgets('a failed second check is reported, not shown as a clean sentence', (tester) async {
+    await start(tester, recheck: 'The liver is normal.', brokenCheck: true);
+    final host = _Host();
+    await tester.pumpWidget(
+      app(FloatPage(services: services, host: host, audioSource: () => MemoryAudioSource(_sentence()))),
+    );
+    await tester.tap(find.byKey(const Key('float-dictate')));
+    for (var i = 0; i < 24; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    expect(host.typed.join(), contains('liver is normal'));
+    expect(find.byKey(const Key('float-count')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('float-count')));
+    await tester.pump();
+    expect(find.textContaining('The second check failed for 1 sentence'), findsOneWidget);
   });
 }

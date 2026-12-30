@@ -132,7 +132,8 @@ const _smallWords = {'a', 'an', 'the', 'is', 'in', 'on', 'of', 'to', 'and', 'or'
 /// "is chemia" -> "ischemia". A pair is joined only if the joined word is a
 /// medical term, is not an everyday word, and one half is not a known word or
 /// is a short fragment (three letters or fewer) that is not a common small word.
-/// "a typical" is not joined: both halves are ordinary words.
+/// "a typical" is not joined: both halves are ordinary words. A negation is
+/// never joined away: "no dular" stays two words, so the "no" is still seen.
 List<String> joinSplitWords(List<String> words, Lexicon lexicon) {
   String bare(String t) => t.toLowerCase().replaceAll(RegExp(r"^[^a-z0-9]+|[^a-z0-9]+$"), '');
   final out = <String>[];
@@ -144,7 +145,8 @@ List<String> joinSplitWords(List<String> words, Lexicon lexicon) {
       final plain = RegExp(r'^[A-Za-z]+$');
       final first = words[i].replaceAll(RegExp(r'^[^A-Za-z]+'), '');
       if (x.isNotEmpty && y.isNotEmpty && plain.hasMatch(first) && RegExp(r'^[A-Za-z]').hasMatch(words[i + 1]) &&
-          lexicon.isMedical(joined) && !lexicon.isOrdinary(joined) && !lexicon.isMedical(x) && !lexicon.isMedical(y)) {
+          lexicon.isMedical(joined) && !lexicon.isOrdinary(joined) && !lexicon.isMedical(x) && !lexicon.isMedical(y) &&
+          !_negations.contains(x) && !_negations.contains(y)) {
         bool fragment(String w) => !lexicon.knows(w) || (w.length <= 3 && !_smallWords.contains(w));
         if (fragment(x) || fragment(y)) {
           final lead = words[i].substring(0, words[i].length - first.length);
@@ -161,6 +163,24 @@ List<String> joinSplitWords(List<String> words, Lexicon lexicon) {
 
 /// Two wordings count as sounding alike at or above this value.
 const _soundsAlike = 0.5;
+
+/// The numbers, negations and look-alike words in [w], in order. Two
+/// wordings with the same letters can still differ in these: "1.5" and "15",
+/// "2 3" and "23", "no dular" and "nodular".
+List<String> _meaningWords(List<String> w) => [
+      for (final m in RegExp(r'\d+(?:\.\d+)?').allMatches(w.join(' '))) m[0]!,
+      for (final t in w)
+        if (_negations.contains(t) || _criticalWords.contains(t) || _units.contains(t)) t,
+    ];
+
+bool _sameMeaningWords(List<String> wa, List<String> wb) {
+  final x = _meaningWords(wa), y = _meaningWords(wb);
+  if (x.length != y.length) return false;
+  for (var i = 0; i < x.length; i++) {
+    if (x[i] != y[i]) return false;
+  }
+  return true;
+}
 
 final _partner = {for (final (a, b) in criticalPairs) ...{a: b, b: a}};
 
@@ -192,12 +212,22 @@ bool _garbledSame(List<String> wa, List<String> wb, Lexicon lexicon) {
       shared++;
     }
     final mine = w.substring(0, w.length - shared), theirs = q.substring(0, q.length - shared);
-    if (mine.length >= 3 && theirs.length >= 3) {
-      final supports = wa.any((t) => t.startsWith(mine)), contradicts = wa.any((t) => t.startsWith(theirs));
-      if (supports && !contradicts) continue;
-      if (contradicts) return false;
+    // The other engine must have written something that resembles this very
+    // word. If it left the word out ("the renalpelvis" for "the right renal
+    // pelvis"), only one engine heard the side, and that stays critical.
+    String best = '';
+    var bestScore = 0.0;
+    for (final t in wa) {
+      final sc = _alike([t], [w]);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = t;
+      }
     }
-    if (_alike(wa, wb) < _alike(wa, swapped) + 0.1) return false;
+    final contradicts = wa.any((t) => theirs.length >= 3 && t.startsWith(theirs));
+    if (contradicts || bestScore < 0.5) return false;
+    final supports = mine.length >= 3 && best.startsWith(mine);
+    if (!supports && _alike([best], [w]) < _alike([best], [q]) + 0.1) return false;
   }
   return true;
 }
@@ -260,7 +290,7 @@ MergedSentence mergeTranscripts(String heard, String rechecked, Lexicon lexicon)
     final Importance importance;
     final String reason;
     String letters(List<String> w) => w.join().replaceAll(RegExp(r'[^a-z0-9]'), '');
-    if (letters(wa) == letters(wb)) {
+    if (letters(wa) == letters(wb) && _sameMeaningWords(wa, wb)) {
       // Written differently, said the same: "echo texture" / "echotexture", "T-I-R-A-DS3" / "TIRADS 3".
       chosen = Chosen.rechecked;
       importance = Importance.none;

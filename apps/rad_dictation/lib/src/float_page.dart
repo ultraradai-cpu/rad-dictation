@@ -81,7 +81,7 @@ class FloatPageState extends State<FloatPage> {
   // How tall the list of words to check is: a heading line, then a row per word.
   double get _listHeight {
     if (_menuOpen) return 8 + 40.0 * _menuItems.length;
-    final rows = _doubts + (untyped.isEmpty ? 0 : 1);
+    final rows = _doubts + (untyped.isEmpty ? 0 : 1) + (session.failures.isEmpty ? 0 : 1);
     if (rows == 0) return 60;
     if (_layout == FloatLayout.strip) return 34 + 40.0 * ((rows + 2) ~/ 3) + 6;
     return 34 + 40.0 * rows + 6;
@@ -265,7 +265,7 @@ class FloatPageState extends State<FloatPage> {
   Widget build(BuildContext context) {
     final rad = context.rad;
     final side = _layout == FloatLayout.side;
-    final count = _doubts + (untyped.isEmpty ? 0 : 1);
+    final count = _doubts + (untyped.isEmpty ? 0 : 1) + (session.failures.isEmpty ? 0 : 1);
     final mic = SizedBox(
       width: 48,
       height: 48,
@@ -692,6 +692,19 @@ class FloatPageState extends State<FloatPage> {
           ),
         ),
     ];
+    if (session.failures.isNotEmpty) {
+      final checks = session.failures.where((f) => f.stage == 'check').length;
+      out.add(
+        line(
+          lead: Icon(Icons.error_outline, size: 18, color: rad.critical),
+          note: checks == session.failures.length
+              ? failedCheckNotice(checks)
+              : 'A speech engine failed ${session.failures.length} time(s). Read what was typed carefully.',
+          noteColour: rad.critical,
+          action: const SizedBox.shrink(),
+        ),
+      );
+    }
     for (final f in _checkFlags) {
       out.add(
         line(

@@ -6,9 +6,9 @@ Written 1 Dec 2026.
 
 1. **Reports.** A list of reports stored on this computer only. Each report has four sections: clinical details,
    technique, findings, impression.
-2. **Dictation.** Press Dictate. Draft text for the sentence being spoken shows at the bottom. At each pause the
-   sentence goes into the chosen section; a second, medical speech engine then re-checks it and the text is corrected
-   in place.
+2. **Dictation.** Press Dictate. Draft text for the sentence being spoken shows at the bottom, written by MedASR.
+   At each pause the sentence goes into the chosen section; MedASR then reads the whole sentence for the final text,
+   and Parakeet's reading of the same audio is compared with it to flag doubtful words (see `docs/engine-layers.md`).
 3. **Review list.** Where the two engines disagree in a way that matters, the sentence is listed on the right.
    Differences in a side, number, unit, negation or look-alike word are marked CHECK and listed first. Clicking a
    sentence selects it in the report.

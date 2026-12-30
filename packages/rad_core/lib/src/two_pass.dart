@@ -1,9 +1,11 @@
 /// The two-pass dictation controller.
 ///
-/// While the radiologist speaks, a fast engine re-reads the sentence so far
-/// and the text appears as a draft. At each pause, the fast engine reads the
-/// whole sentence once more, then a stronger engine re-checks it in the
-/// background. Where the two disagree, the sentence is flagged.
+/// While the radiologist speaks, the live engine re-reads the sentence so far
+/// and the text appears as a draft. At each pause, the re-check engine reads
+/// the whole sentence, and its text is merged with a second engine's text.
+/// Where the two disagree on something that matters, the sentence is flagged.
+/// In the app the live and re-check engines are both MedASR and the second
+/// opinion is Parakeet ([check]); without [check], the live text is used.
 ///
 /// A short pause does not end a sentence. The speaker's words between short
 /// pauses are "parts"; parts are joined into one sentence until a longer
@@ -124,7 +126,8 @@ class SentenceRechecked extends DictationUpdate {
 class EngineFailed extends DictationUpdate {
   EngineFailed(super.sentence, {required this.stage, required this.error});
 
-  /// `live`, `heard` or `recheck`.
+  /// `live`, `heard`, `recheck`, or `check` (the second opinion; the sentence
+  /// was still finished, but its doubtful words may not be marked).
   final String stage;
   final Object error;
 }
@@ -300,17 +303,21 @@ class TwoPassController {
     }
     // The second opinion read each part as it ended. If it failed on any part
     // that is kept, the live text stands in for the whole sentence.
-    final opinion = check == null
+    // Null when the second opinion failed: the sentence is then compared with
+    // the live text, and the failure is reported so the user knows the
+    // doubtful words of this sentence may not be marked.
+    final Future<String?> opinion = check == null
         ? Future.value(heard)
         : Future.wait(s.checking).then((texts) {
             final kept = [for (var i = 0; i < s.parts.length; i++) if (s.heard[i]!.isNotEmpty) texts[i]];
-            if (kept.any((t) => t == null)) return heard;
+            if (kept.any((t) => t == null)) return null;
             final joined = kept.where((t) => t!.trim().isNotEmpty).join(' ');
             return joined.isEmpty ? heard : joined;
           });
     try {
       final better = await recheck.transcribe(audio, prompt: prompt);
-      final other = await opinion;
+      final second = await opinion;
+      final other = second ?? heard;
       final merged = lexicon == null ? null : mergeTranscripts(other, better, lexicon!);
       emit(SentenceRechecked(
         s.id,
@@ -322,6 +329,7 @@ class TwoPassController {
         merged: merged,
         likelyAside: lexicon != null && isLikelyAside(merged?.text ?? better, lexicon!),
       ));
+      if (second == null) emit(EngineFailed(s.id, stage: 'check', error: 'The second-opinion engine failed on this sentence.'));
     } catch (e) {
       emit(EngineFailed(s.id, stage: 'recheck', error: e));
     }
