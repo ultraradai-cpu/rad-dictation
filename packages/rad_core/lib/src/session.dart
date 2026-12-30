@@ -17,6 +17,7 @@ library;
 import 'audio.dart';
 import 'corrections.dart';
 import 'formatter.dart';
+import 'macros.dart';
 import 'merge.dart';
 import 'report.dart';
 import 'two_pass.dart';
@@ -46,6 +47,10 @@ class SessionSentence {
   /// The sentence as last written by the engines.
   String get text => _text;
   String _text = '';
+
+  /// The macro this sentence was replaced by, if it was a "macro ..." command.
+  String? get macro => _macro;
+  String? _macro;
 
   /// Remembered corrections that were applied to this sentence.
   List<Correction> get autoCorrected => _autoCorrected;
@@ -83,8 +88,25 @@ class SessionSentence {
 }
 
 class DictationSession {
-  DictationSession({required this.report, required TwoPassController controller, this.target = Section.findings, this.corrections})
+  DictationSession({required this.report, required TwoPassController controller, this.target = Section.findings, this.corrections, this.macros})
       : _controller = controller;
+
+  /// The radiologist's macros. A sentence that is only "macro" followed by the name is
+  /// replaced by that macro's text.
+  final Macros? macros;
+
+  /// Expands a "macro ..." sentence. Returns the text to write and, when the
+  /// sentence asked for a macro that could not be inserted safely, a flag.
+  (String, Source, MergeDecision?) _expand(SessionSentence s, String text, Source normal) {
+    final m = macros?.match(text);
+    if (m == null) return (text, normal, null);
+    if (m.macro != null) {
+      s._macro = m.macro!.name;
+      return (m.macro!.text, Source.macro, null);
+    }
+    s._macro = null;
+    return (text, normal, MergeDecision(heard: '', rechecked: text, chosen: Chosen.rechecked, importance: Importance.review, reason: m.problem!));
+  }
 
   /// Corrections the user asked the app to remember. Applied to every
   /// dictated sentence before it is written.
@@ -163,31 +185,37 @@ class DictationSession {
   void handle(DictationUpdate u) {
     switch (u) {
       case LiveText():
-        _liveText = u.text;
+        _liveText = formatDictation(u.text).text;
       case SentenceHeard():
         _liveText = '';
         if (report.isSigned) break;
         final s = _sentence(u.sentence);
         if (s._userEdited || s._rechecked) break;
-        _write(s, _corrected(s, formatDictation(u.text).text), Source.voice);
+        final (heardText, heardSource, heardProblem) = _expand(s, _corrected(s, formatDictation(u.text).text), Source.voice);
+        if (heardProblem != null) s._flags = [heardProblem];
+        _write(s, heardText, heardSource);
       case SentenceRechecked():
         final s = _sentence(u.sentence);
-        final better = _corrected(s, formatDictation(u.text).text);
+        final (better, betterSource, macroProblem) = _expand(s, _corrected(s, formatDictation(u.text).text), Source.correction);
         s._rechecked = true;
-        s._flags = u.merged?.flags ??
-            [
-              for (final d in u.differences)
-                MergeDecision(heard: d.live, rechecked: d.recheck, chosen: Chosen.rechecked, importance: Importance.review, reason: 'the engines differ'),
-            ];
+        s._flags = s._macro != null
+            ? const [] // a macro's text is the user's own; the engines' wording of its name does not matter
+            : macroProblem != null
+                ? [macroProblem]
+                : u.merged?.flags ??
+                    [
+                      for (final d in u.differences)
+                        MergeDecision(heard: d.live, rechecked: d.recheck, chosen: Chosen.rechecked, importance: Importance.review, reason: 'the engines differ'),
+                    ];
         if (report.isSigned) break;
         if (!u.applied || s._userEdited || s._offset == null && s._text.isNotEmpty) {
           if (better != s._text) s._suggestion = better;
-        } else if (u.likelyAside) {
+        } else if (u.likelyAside && s._macro == null) {
           _write(s, '', Source.system);
           s._text = better;
           s._aside = true;
         } else {
-          _write(s, better, Source.correction);
+          _write(s, better, betterSource);
         }
       case EngineFailed():
         failures.add(u);

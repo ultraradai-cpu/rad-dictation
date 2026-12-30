@@ -7,6 +7,7 @@ export 'src/export.dart';
 export 'src/formatter.dart';
 export 'src/journal.dart';
 export 'src/lexicon.dart';
+export 'src/macros.dart';
 export 'src/merge.dart';
 export 'src/personal_words.dart';
 export 'src/report.dart';

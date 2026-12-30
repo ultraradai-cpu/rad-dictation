@@ -233,6 +233,7 @@ class AppServices {
     required this.store,
     required this.words,
     required this.corrections,
+    required this.macros,
     required this.lexicon,
     required this.templates,
     required this.models,
@@ -248,6 +249,9 @@ class AppServices {
   final ReportStore store;
   final PersonalWords words;
   final Corrections corrections;
+
+  /// The radiologist's macros ("macro normal liver").
+  final Macros macros;
   final Lexicon lexicon;
   final List<ReportTemplate> templates;
   final ModelManager models;
@@ -299,6 +303,7 @@ class AppServices {
     final hasData = check.existsSync() ||
         File(p.join(dir.path, 'my_words.journal')).existsSync() ||
         File(p.join(dir.path, 'my_corrections.journal')).existsSync() ||
+        File(p.join(dir.path, 'my_macros.journal')).existsSync() ||
         (Directory(p.join(dir.path, 'reports')).existsSync() && Directory(p.join(dir.path, 'reports')).listSync().isNotEmpty);
     var key = await keys.read();
     if (key == null) {
@@ -316,12 +321,12 @@ class AppServices {
       }
     } else {
       // Older data without a check file: the first line of an existing journal decides.
-      for (final name in ['my_words.journal', 'my_corrections.journal']) {
+      for (final name in ['my_words.journal', 'my_corrections.journal', 'my_macros.journal']) {
         final f = File(p.join(dir.path, name));
         final first = f.existsSync() ? f.readAsLinesSync().where((l) => l.trim().isNotEmpty).firstOrNull : null;
         if (first == null) continue;
         try {
-          cipher.open(first, context: name == 'my_words.journal' ? 'personal-words:0' : 'corrections:0');
+          cipher.open(first, context: switch (name) { 'my_words.journal' => 'personal-words:0', 'my_corrections.journal' => 'corrections:0', _ => 'macros:0' });
         } on FormatException {
           throw KeyMissing(wrongKey: true);
         }
@@ -345,6 +350,7 @@ class AppServices {
 
     final words = openOrSetAside('my_words.journal', 'word list', (f) => PersonalWords.open(f, cipher: cipher));
     final corrections = openOrSetAside('my_corrections.journal', 'list of corrections', (f) => Corrections.open(f, cipher: cipher));
+    final macros = openOrSetAside('my_macros.journal', 'list of macros', (f) => Macros.open(f, cipher: cipher));
 
     Future<Set<String>> list(String name) async =>
         const LineSplitter().convert(await rootBundle.loadString('assets/lexicon/$name')).map((l) => l.trim().toLowerCase()).where((l) => l.isNotEmpty).toSet();
@@ -360,6 +366,7 @@ class AppServices {
       store: ReportStore(Directory(p.join(dir.path, 'reports')), cipher: cipher),
       words: words,
       corrections: corrections,
+      macros: macros,
       lexicon: PersonalLexicon(base, words),
       templates: templates,
       models: ModelManager(Directory(p.join(dir.path, 'models'))),

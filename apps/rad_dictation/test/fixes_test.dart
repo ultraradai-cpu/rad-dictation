@@ -17,6 +17,7 @@ import 'package:rad_dictation/src/report_page.dart';
 import 'package:rad_dictation/src/services.dart';
 import 'package:rad_dictation/src/theme.dart';
 import 'package:rad_dictation/src/ui.dart';
+import 'package:rad_dictation/src/words_page.dart';
 
 import 'real_fonts.dart';
 
@@ -321,5 +322,26 @@ void main() {
     await tester.tap(find.byKey(const Key('float-count')));
     await tester.pump();
     expect(find.textContaining('The second check failed for 1 sentence'), findsOneWidget);
+  });
+
+  testWidgets('macros: starters from the normal templates, and "macro ..." typed as its text', (tester) async {
+    await start(tester, fast: 'Macro normal USG KUB.', recheck: 'Macro normal USG KUB.');
+    await tester.pumpWidget(app(WordsPage(services: services)));
+    await tester.tap(find.textContaining('Macros'));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('macro-starters')));
+    await tester.pump();
+    expect(services.macros.all.length, 11);
+    expect(find.text('normal usg kub'), findsOneWidget);
+    final host = _Host();
+    await tester.pumpWidget(app(FloatPage(services: services, host: host, audioSource: () => MemoryAudioSource(_sentence()))));
+    await tester.tap(find.byKey(const Key('float-dictate')));
+    for (var i = 0; i < 24; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+    final kub = services.templates.firstWhere((t) => t.name.startsWith('USG KUB')).text[Section.findings]!;
+    expect(host.typed.join(' '), contains(kub.split('\n').first));
+    expect(host.typed.join(' ').toLowerCase(), isNot(contains('macro')));
   });
 }

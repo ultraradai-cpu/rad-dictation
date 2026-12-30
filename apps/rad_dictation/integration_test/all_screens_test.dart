@@ -53,11 +53,22 @@ void main() {
     services.corrections.add('enclave', 'endplate');
     services.corrections.add('milder sites', 'mild ascites');
 
-    Future<void> shot(String name, Widget page, {bool settle = true}) async {
+    services.macros.add('normal liver', 'Liver is normal in size and echotexture. No focal lesion is seen. Intrahepatic biliary radicles are not dilated.');
+    services.macros.add('normal left kidney', 'Left kidney is normal in size, position and echotexture. Corticomedullary differentiation is maintained. No calculus or hydronephrosis.');
+    services.macros.add('normal right kidney', 'Right kidney is normal in size, position and echotexture. Corticomedullary differentiation is maintained. No calculus or hydronephrosis.');
+    services.macros.add('no free fluid', 'No free fluid is seen in the abdomen or pelvis.');
+
+    Future<void> shot(String name, Widget page, {bool settle = true, Future<void> Function()? then}) async {
       for (final dark in [false, true]) {
         await tester.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false, theme: radTheme(dark: dark), home: page));
         for (var i = 0; i < 15; i++) {
           await tester.pump(const Duration(milliseconds: 100));
+        }
+        if (then != null) {
+          await then();
+          for (var i = 0; i < 5; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
         }
         await Process.run('import', ['-window', 'root', '$out/$name-${dark ? 'dark' : 'light'}.png']);
       }
@@ -69,5 +80,6 @@ void main() {
     await shot('4-microphone', MicPage(services: services));
     await shot('5-words', WordsPage(services: services));
     await shot('6-float', FloatPage(services: services, host: _Host()));
+    await shot('7-macros', WordsPage(services: services), then: () => tester.tap(find.textContaining('Macros')));
   }, skip: out.isEmpty, timeout: const Timeout(Duration(minutes: 5)));
 }

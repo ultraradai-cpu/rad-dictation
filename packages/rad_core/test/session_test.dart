@@ -38,7 +38,7 @@ void main() {
 
   test('draft text is shown but not written into the report', () {
     session.handle(LiveText(1, 'the liv'));
-    expect(session.liveText, 'the liv');
+    expect(session.liveText, 'The liv');
     expect(findings(), '');
     expect(report.events, isEmpty);
     expect(changes, 1);

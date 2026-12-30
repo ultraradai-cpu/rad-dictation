@@ -5,9 +5,9 @@ import 'services.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-enum _Tab { words, corrections }
+enum _Tab { words, corrections, macros }
 
-/// The radiologist's own words, and the corrections the app makes by itself.
+/// The radiologist's own words, the corrections the app makes by itself, and macros.
 class WordsPage extends StatefulWidget {
   const WordsPage({super.key, required this.services});
   final AppServices services;
@@ -21,6 +21,8 @@ class _WordsPageState extends State<WordsPage> {
   final _word = TextEditingController();
   final _from = TextEditingController();
   final _to = TextEditingController();
+  final _macroName = TextEditingController();
+  final _macroText = TextEditingController();
   String? _error;
 
   AppServices get s => widget.services;
@@ -30,6 +32,8 @@ class _WordsPageState extends State<WordsPage> {
     _word.dispose();
     _from.dispose();
     _to.dispose();
+    _macroName.dispose();
+    _macroText.dispose();
     super.dispose();
   }
 
@@ -56,9 +60,35 @@ class _WordsPageState extends State<WordsPage> {
     setState(() {});
   }
 
+  void _saveMacro() {
+    try {
+      s.macros.add(_macroName.text, _macroText.text);
+      _macroName.clear();
+      _macroText.clear();
+      _error = null;
+    } on MacroError catch (e) {
+      _error = e.message;
+    }
+    setState(() {});
+  }
+
+  /// One macro per starter template: "normal" and the study, with its findings.
+  void _addStarters() {
+    for (final t in s.templates) {
+      final findings = t.text[Section.findings];
+      if (findings == null || findings.trim().isEmpty) continue;
+      final study = t.name.replaceAll(RegExp(r',?\s*normal\s*$', caseSensitive: false), '');
+      final name = 'normal ${macroName(study)}';
+      if (Macros.whyNot(name, findings) == null && !s.macros.all.any((m) => m.name == macroName(name))) {
+        s.macros.add(name, findings);
+      }
+    }
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
-    final words = s.words.terms, corrections = s.corrections.all;
+    final words = s.words.terms, corrections = s.corrections.all, macros = s.macros.all;
     return RadPage(
       title: const Text('My words'),
       maxWidth: 880,
@@ -70,6 +100,7 @@ class _WordsPageState extends State<WordsPage> {
             segments: [
               ButtonSegment(value: _Tab.words, label: Text('Words  ${words.length}')),
               ButtonSegment(value: _Tab.corrections, label: Text('Corrections  ${corrections.length}')),
+              ButtonSegment(value: _Tab.macros, label: Text('Macros  ${macros.length}')),
             ],
             selected: {_tab},
             onSelectionChanged: (v) => setState(() {
@@ -78,7 +109,11 @@ class _WordsPageState extends State<WordsPage> {
             }),
           ),
           const SizedBox(height: 18),
-          if (_tab == _Tab.words) ..._words(words) else ..._corrections(corrections),
+          ...switch (_tab) {
+            _Tab.words => _words(words),
+            _Tab.corrections => _corrections(corrections),
+            _Tab.macros => _macros(macros),
+          },
         ],
       ),
     );
@@ -140,5 +175,59 @@ class _WordsPageState extends State<WordsPage> {
             Text(c.to, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
             _remove(() => setState(() => s.corrections.remove(c.from))),
           ]),
+      ];
+
+  List<Widget> _macros(List<Macro> list) => [
+        const PageIntro('Say "macro" and the name, for example "macro normal liver", as a sentence on its own. The text is '
+            'put where you are dictating, exactly as written here. A side in the name must be heard exactly: '
+            '"macro normal left kidney" never inserts the right kidney.'),
+        const SizedBox(height: 16),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _field(_macroName, 'Name, e.g. normal liver', _saveMacro, key: const Key('macro-name'), width: 240),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: const Key('macro-text'),
+              controller: _macroText,
+              minLines: 2,
+              maxLines: 6,
+              decoration: InputDecoration(isDense: true, labelText: 'Text to insert', border: OutlineInputBorder(borderRadius: BorderRadius.circular(6))),
+            ),
+          ),
+          const SizedBox(width: 10),
+          OutlinedButton(key: const Key('macro-save'), onPressed: _saveMacro, child: const Text('Save')),
+        ]),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(fontSize: 13.5, color: context.rad.critical))),
+        const SizedBox(height: 20),
+        const TableLine(header: true, flex: [3, 7, -150], cells: [Text('SAY "MACRO" AND'), Text('INSERTS'), SizedBox.shrink()]),
+        if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+            child: Row(children: [
+              const Expanded(child: Muted('No macros yet. You can start from the findings of the normal templates, then edit them.')),
+              TextButton(key: const Key('macro-starters'), onPressed: _addStarters, child: const Text('Add from normal templates')),
+            ]),
+          ),
+        for (final m in list)
+          TableLine(minHeight: 52, flex: const [3, 7, -150], cells: [
+            Text(m.name, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+            Text(m.text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5)),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(
+                onPressed: () => setState(() {
+                  _macroName.text = m.name;
+                  _macroText.text = m.text;
+                }),
+                child: const Text('Edit'),
+              ),
+              TextButton(onPressed: () => setState(() => s.macros.remove(m.name)), child: const Text('Remove')),
+            ]),
+          ]),
+        const SizedBox(height: 28),
+        const SectionHeading('Spoken punctuation'),
+        const SizedBox(height: 6),
+        const Muted('Say "full stop", "comma", "colon", "semicolon", "question mark", "query" (puts ? before the next words), '
+            '"open bracket" and "close bracket", "next line" or "new paragraph". "Colon" and "period" are only taken as '
+            'punctuation when the speech engine marks them as a command, so "sigmoid colon" stays a word.', size: 13.5),
       ];
 }

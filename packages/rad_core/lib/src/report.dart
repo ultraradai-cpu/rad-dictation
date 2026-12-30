@@ -10,7 +10,7 @@ library;
 enum Section { clinicalDetails, technique, findings, impression }
 
 /// Where a change came from. Recorded on every event.
-enum Source { voice, keyboard, formatter, template, correction, system }
+enum Source { voice, keyboard, formatter, template, correction, system, macro }
 
 sealed class ReportEvent {
   ReportEvent({required this.at, required this.source});

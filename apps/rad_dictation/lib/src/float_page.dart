@@ -70,6 +70,7 @@ class FloatPageState extends State<FloatPage> {
       report: report,
       controller: _controller(_Silent(), _Silent()),
       corrections: s.corrections,
+      macros: s.macros,
     )..onChange = _changed;
     unawaited(_place());
   }

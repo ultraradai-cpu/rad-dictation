@@ -170,6 +170,7 @@ class ReportPageState extends State<ReportPage> {
       report: report,
       controller: _newController(_NoEngine(), _NoEngine()),
       corrections: s.corrections,
+      macros: s.macros,
     )..onChange = _onSessionChange;
     for (final section in Section.values) {
       _text[section]!.addListener(() => _noteCursor(section));
