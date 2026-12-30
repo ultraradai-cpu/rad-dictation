@@ -17,3 +17,4 @@ pubspec.lock
 /data/
 /models/
 *.journal.jsonl
+__pycache__/

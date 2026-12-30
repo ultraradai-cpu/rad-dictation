@@ -1,0 +1,36 @@
+{
+  "title": "Head-to-head dictation script v1",
+  "note": "Synthetic reports written for this test. No patient data. Read at your normal speed. Do not say punctuation words.",
+  "reports": [
+    {"name": "Report 1: USG abdomen and pelvis", "sentences": [
+      "The liver measures 16.2 cm and shows increased echogenicity, suggestive of grade 2 fatty liver.",
+      "A well defined hyperechoic lesion measuring 14 x 11 mm is seen in segment 7, likely a haemangioma.",
+      "The gallbladder is distended with multiple calculi, the largest measuring 9 mm, without wall thickening.",
+      "The common bile duct measures 4.5 mm and is not dilated.",
+      "The pancreas and spleen are normal.",
+      "The right kidney measures 10.4 x 4.8 cm with a 6 mm non obstructing calculus in the lower pole.",
+      "The left kidney shows moderate hydroureteronephrosis due to an 8 mm calculus at the left vesicoureteric junction.",
+      "The urinary bladder is well distended with no intraluminal echoes.",
+      "The prostate measures 34 cc.",
+      "No free fluid is seen in the abdomen or pelvis."
+    ]},
+    {"name": "Report 2: MRI lumbar spine", "sentences": [
+      "There is straightening of the lumbar lordosis.",
+      "At L4-L5 there is a diffuse disc bulge with a right paracentral protrusion indenting the thecal sac.",
+      "This causes moderate right and mild left neural foraminal narrowing, with compression of the traversing right L5 nerve root.",
+      "At L5-S1 there is a broad based disc bulge without significant canal stenosis.",
+      "Modic type 1 endplate changes are seen at L4-L5.",
+      "The conus medullaris ends at the level of L1 and is normal in signal.",
+      "No marrow oedema or fracture is seen."
+    ]},
+    {"name": "Report 3: Thyroid and chest", "sentences": [
+      "A hypoechoic solid nodule measuring 12 x 8 mm with microcalcifications is seen in the left lobe of the thyroid, TIRADS 5.",
+      "The right lobe shows an isoechoic nodule measuring 6 mm, TIRADS 3.",
+      "No cervical lymphadenopathy is seen.",
+      "On the chest radiograph there is a left lower zone opacity with blunting of the left costophrenic angle.",
+      "There is an undisplaced fracture of the right seventh rib.",
+      "The cardiothoracic ratio is 0.55.",
+      "Impression: left pleural effusion with left lower lobe consolidation, and a right seventh rib fracture."
+    ]}
+  ]
+}
