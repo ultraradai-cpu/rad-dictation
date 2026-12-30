@@ -57,6 +57,7 @@ def norm(t):
     s = re.sub(r'(\d) by (\d)', r'\1 x \2', s)
     s = s.replace('t i r a d s', 'tirads').replace('ti rads', 'tirads').replace('gall bladder', 'gallbladder').replace('cubic centimetres', 'cc')
     s = s.replace('morrison', 'morison')
+    s = s.replace('end plate', 'endplate').replace('well defined', 'well defined')
     return f" {s} "
 if __name__ == '__main__':
     for x in ['Eleven point six millimetres', '193 cm per second', 'C four C five', 'C4-C5', 'segment VI', 'TIRADS three', 'ti-rads 3', '0.55', 'zero point five five', 'one hundred and ninety three', '7th rib', '18x14mm', 'L4 L5', 'a 4 mm']:

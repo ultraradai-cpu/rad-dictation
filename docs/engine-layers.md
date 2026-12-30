@@ -127,3 +127,27 @@ undisplaced and others added to the word list.
 
 Remaining false alarms are mostly true ambiguity ("hepatoportal" for hepatopetal, "ripe" for
 right, "vane" for vein): flagging them is the safe choice.
+
+## Head-to-head against Whisper large-v3 (30 Dec 2026)
+
+Augnito could not be tested from the development machine: its 7-day trial needs a personal
+sign-up and its app server is not reachable here. The OpenAI and ElevenLabs keys available to
+the session could not transcribe (no credits; no speech-to-text permission). Whisper large-v3
+(int8, CPU, beam 5), the general model many dictation products build on, was used instead.
+
+300 sentences (every 4th of the 1,200; all patterns, accents and conditions):
+
+| System | Errors per 100 words | Sentences with a meaning error | Look-alike errors | Number errors |
+|---|---|---|---|---|
+| Whisper large-v3 | 3.2 | 33 (11.0%) | 27 | 7 |
+| Parakeet alone | 3.9 | 44 (14.7%) | 28 | 21 |
+| MedASR alone | 3.4 | 19 (6.3%) | 9 | 12 |
+| **Contrast Vaani final text** | **1.4** | **9 (3.0%)** | **4** | **7** |
+
+Contrast Vaani flagged 40 of the 300; 1 meaning error had no flag (the synthetic voice's
+letter-by-letter "TIRADS"). Whisper large-v3 ran at about 0.9x real time on the 4-core CPU,
+too slow for live dictation without a GPU.
+
+24-sentence head-to-head script (`tools/head_to_head`), Indian-accent synthetic voice:
+Contrast Vaani 1.0 errors per 100 words and 0 meaning errors; Whisper large-v3 3.3 and 1
+(hyperechoic written "hyperatioic").
